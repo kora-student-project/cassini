@@ -21,12 +21,11 @@ function Header({ a, latest, zoneName }: { a: Assessment; latest: Latest | null;
   return (
     <>
       <p className="crumbs small">
-        <a href="#/">{t.nav.map}</a>
-        {zoneName && ` / ${zoneName}`} / {name}
+        <a href="#/">{t.device.back}</a>
       </p>
       <div className="title-row">
         <h1 className="xlarge">{name}</h1>
-        {(a.is_simulated ?? latest?.is_simulated) && <span className="small">{t.device.simulatedTag}</span>}
+        <span className="small">{[zoneName, (a.is_simulated ?? latest?.is_simulated) && t.device.simulatedTag].filter(Boolean).join(', ')}</span>
       </div>
       <p className="status-big">
         <StatusTag status={a.status} />
@@ -69,7 +68,6 @@ function Now({ a, l }: { a: Assessment | null; l: Latest }) {
           </div>
         ))}
       </div>
-      <p className="small">{d.demoLimits}</p>
     </>
   );
 }
@@ -237,7 +235,7 @@ export function DevicePage({ id }: { id: string }) {
       </section>
       <section>
         <Technical a={assessment.data} l={latest.data} s={satellite.data} />
-        <p className="small disclaimer">{t.map.disclaimer}</p>
+        <p className="small disclaimer">{t.device.footnote}</p>
       </section>
     </div>
   );

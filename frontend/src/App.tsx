@@ -5,7 +5,6 @@ import { usePoll } from './usePoll';
 import { MapPage } from './components/MapPage';
 import { DevicePage } from './components/DevicePage';
 import { AlertsPage } from './components/AlertsPage';
-import { UpdatedAgo } from './components/UpdatedAgo';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -40,8 +39,6 @@ export function App() {
             {open > 0 ? t.nav.alertsOpen(open) : t.nav.alerts}
           </a>
         </nav>
-        <span className="grow" />
-        <UpdatedAgo />
       </header>
       <main className={page === 'map' ? 'full' : undefined}>
         {device ? <DevicePage key={device[1]} id={decodeURIComponent(device[1])} /> : page === 'alerts' ? <AlertsPage /> : <MapPage />}

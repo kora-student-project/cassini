@@ -14,7 +14,6 @@ const en = {
     tagline: 'Early warning for smouldering peat, from ground sensors and satellites',
   },
   nav: { map: 'Map', alerts: 'Alerts', alertsOpen: (n: number) => `Alerts (${n} open)` },
-  live: (age: string) => `Live. Updated ${age}`,
   loading: 'Loading…',
   fetchFailed: 'Could not load data',
   networkError: 'no connection to the server',
@@ -32,16 +31,11 @@ const en = {
   map: {
     label: 'Map of zones and sensors',
     close: 'Close',
-    legendTitle: 'What you see on the map',
     legendToggle: 'What the symbols mean',
     legendHotspot: 'Satellite saw heat here',
-    legendShade: 'Darker area = more urgent zone',
-    disclaimer: 'Sensors and satellites show risk, not a confirmed fire. A quiet satellite does not prove there is no fire underground.',
+    disclaimer: 'This shows risk, not a confirmed fire.',
   },
   zones: {
-    zone: 'Zone',
-    statusCol: 'Status',
-    sensors: (n: number) => plural(n, 'sensor', 'sensors'),
     none: 'No zones to show.',
     headline: (c: Record<ZoneStatus, number>) =>
       c.suspect > 0
@@ -51,23 +45,13 @@ const en = {
           : c.offline > 0
             ? `No fire signs. ${plural(c.offline, 'zone has', 'zones have')} no data`
             : 'All zones are normal',
-    summary: (c: Record<ZoneStatus, number>) =>
-      [
-        c.watch > 0 && c.suspect > 0 ? `${plural(c.watch, 'zone is', 'zones are')} drying out.` : '',
-        c.offline > 0 && (c.suspect > 0 || c.watch > 0) ? `${plural(c.offline, 'zone has', 'zones have')} no data.` : '',
-        c.ok > 0 ? `${plural(c.ok, 'zone is', 'zones are')} normal.` : '',
-      ].filter(Boolean).join(' '),
-    allNormalReason: 'Water and air are within normal range.',
-    groups: { suspect: 'Needs a field check', watch: 'Drying out', nodata: 'No data', ok: 'Normal' },
     whatToDo: 'What to do',
     todo: {
       suspect: (device: string, coords: string) => `Send a crew to ${device} to check for smouldering. Coordinates: ${coords}.`,
       watch: () => 'Keep watching. Check the zone if it gets drier or hotter.',
       offline: () => 'Check that the sensors have power and Wi-Fi.',
     } as Partial<Record<ZoneStatus, (device: string, coords: string) => string>>,
-    sensorsIn: 'Sensors in this zone',
     noSensorsIn: 'No sensors in this zone.',
-    lastMessage: (age: string) => `last message ${age}`,
     details: 'Details',
     detailsFor: (name: string) => `Details for ${name}`,
     showOnMap: 'Show the zone on the map and open its details',
@@ -82,6 +66,7 @@ const en = {
   device: {
     notFound: 'Sensor not found',
     notFoundText: (id: string) => `There is no sensor with the ID ${id}.`,
+    back: 'Back to map',
     simulatedTag: 'simulated sensor',
     noMessages: 'This sensor has not sent anything yet.',
     copy: 'Copy coordinates',
@@ -98,7 +83,7 @@ const en = {
       temp: (fired: boolean, limit: string) => (fired ? `Hot: above ${limit} °C` : `Normal (hot above ${limit} °C)`),
       humidity: (fired: boolean, limit: string) => (fired ? `Dry air: below ${limit} %` : `Normal (dry air below ${limit} %)`),
     },
-    demoLimits: 'Limits are demo values, not calibrated for a real peatland yet.',
+    footnote: 'Limits are demo values, not calibrated yet. This shows risk, not a confirmed fire.',
     history: 'How it changed',
     periods: [
       [1, 'Last hour'],
@@ -115,8 +100,7 @@ const en = {
     space: 'From space',
     hotspot: (distance: string, age: string, source: string) => `${source} saw heat ${distance} m from this sensor, ${age}.`,
     noHotspot: 'No satellite saw heat near this sensor in the last 24 hours.',
-    spaceCaveat:
-      'Satellites pass about twice a day. They can miss fire that burns under the ground or is hidden by clouds, so no satellite heat does not mean no fire.',
+    spaceCaveat: 'Satellites can miss fire under the ground or under clouds.',
     cached: 'Satellite data comes from a saved copy and may be out of date.',
     technical: 'Technical details',
     technicalHint: 'Signal codes, thresholds, raw sensor values and GPS details for engineers.',

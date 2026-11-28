@@ -79,7 +79,6 @@ button:hover, button:active { background: var(--black); color: var(--white); }
   gap: var(--s2) var(--s4);
   padding: var(--s3) var(--s4);
 }
-.topbar .grow { flex: 1; }
 .brand { display: flex; flex-direction: column; text-decoration: none; }
 .brand-name { font-size: 18px; font-weight: bold; }
 .topbar nav { display: flex; gap: var(--s4); }
@@ -136,18 +135,14 @@ tr.is-open td:first-child { font-weight: bold; }
 .legend .status-marker { width: 20px; min-height: 20px; }
 .legend .status-marker svg { width: 20px; max-height: 20px; }
 
-.headline { margin-bottom: var(--s3); }
-.headline .lead { color: var(--grey); }
-
-/* Zones grouped by what they need: action first, normal last. */
-.zone-group { margin-top: var(--s4); }
-.group-title { padding-bottom: var(--s1); border-bottom: 2px solid var(--black); margin: 0; }
-.zones { list-style: none; padding: 0; margin: 0; }
+/* Zones, urgent first. One row each: marker, name, status. */
+.headline { margin: 0 0 var(--s3); }
+.zones { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--black); }
 .zones > li + li { margin-top: 0; }
 .zone-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--s1);
+  align-items: flex-start;
+  gap: var(--s2);
   width: 100%;
   padding: var(--s3) 0;
   text-align: left;
@@ -156,37 +151,30 @@ tr.is-open td:first-child { font-weight: bold; }
 }
 .zone-row:hover { background: none; color: inherit; }
 .zone-row:hover .zone-name, .is-selected .zone-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.zone-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
+.zone-main { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .zone-name { font-size: 16px; font-weight: bold; }
+.zone-status { font-weight: bold; }
 .zone-reason { color: var(--grey); }
-
-/* Needs a field check: inverted block, impossible to miss even in black and white. */
-.zone-suspect .zone-row { background: var(--black); color: var(--white); padding: var(--s3); margin-top: var(--s2); border: 0; }
+/* Normal and no-data zones: one quiet line, name left, status right. */
+.zone-ok .zone-main, .zone-offline .zone-main, .zone-empty .zone-main { flex-direction: row; justify-content: space-between; gap: var(--s3); }
+.zone-ok .zone-status, .zone-offline .zone-status, .zone-empty .zone-status { font-weight: normal; color: var(--grey); }
+/* Needs a field check: an inverted block, impossible to miss even in black and white. */
+.zone-suspect .zone-row { background: var(--black); color: var(--white); padding: var(--s3); margin: var(--s3) 0; border: 0; }
 .zone-suspect .zone-row:hover { background: var(--black); color: var(--white); }
-.zone-suspect .zone-row .small, .zone-suspect .zone-reason { color: var(--white); }
+.zone-suspect .zone-reason { color: var(--white); }
+.zone-suspect .zone-name { font-size: 18px; }
 /* The marker is drawn for a white background; flip it so it still reads as a solid square here. */
-.zone-suspect .zone-row .status-marker svg { filter: invert(1); }
-.zone-suspect .zone-row .zone-name { font-size: 18px; }
-/* Drying out: a heavy rule on the left. */
-.zone-watch .zone-row { border-left: 4px solid var(--black); padding-left: var(--s3); }
-/* Normal: compact, one quiet line. */
-.zone-ok .zone-row { flex-direction: row; justify-content: space-between; align-items: baseline; padding: var(--s2) 0; }
-.zone-ok .zone-head { gap: var(--s2); justify-content: flex-start; }
-.zone-ok .zone-name { font-size: 14px; }
-.zone-ok .status-label { font-weight: normal; }
+.zone-suspect .status-marker svg { filter: invert(1); }
 
-.zone-details { padding: 0 0 var(--s3); border-bottom: 1px solid var(--grey); }
-.zone-suspect .zone-details { padding: 0 var(--s3) var(--s3); border-bottom: 0; border-left: 4px solid var(--black); border-right: 4px solid var(--black); border-bottom: 4px solid var(--black); }
-.zone-details ul { margin: var(--s3) 0 0; }
-.zone-devices { list-style: none; padding: 0; margin: 0 0 var(--s3); }
-.zone-devices li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2) 0; }
+.zone-details { padding: 0 0 var(--s3) 36px; border-bottom: 1px solid var(--grey); }
+.zone-suspect .zone-details { margin-top: calc(-1 * var(--s3)); padding: var(--s3); border: 4px solid var(--black); border-top: 0; }
+.zone-details ul { margin: var(--s2) 0; }
+.zone-devices { list-style: none; padding: 0; margin: var(--s3) 0; }
+.zone-devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); margin: 0; padding: var(--s2) 0; }
 .zone-devices li + li { border-top: 1px solid var(--grey); }
-.zd-name { font-weight: bold; }
-.zd-age { text-align: right; }
 
 @media (max-width: 800px) {
   .topbar { padding: var(--s3) var(--s3) var(--s2); }
-  .topbar .grow { display: none; }
   main { padding: var(--s2) var(--s3) var(--s4); }
   .map-layout { display: block; height: auto; }
   main.full { overflow-y: auto; }
