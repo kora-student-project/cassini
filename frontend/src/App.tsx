@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { apiOrigin } from './api';
-import { formatTime } from './format';
+import { api } from './api';
 import { useT } from './i18n';
+import { usePoll } from './usePoll';
 import { MapPage } from './components/MapPage';
 import { DevicePage } from './components/DevicePage';
 import { AlertsPage } from './components/AlertsPage';
+import { UpdatedAgo } from './components/UpdatedAgo';
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -16,41 +17,31 @@ function useHash(): string {
   return hash;
 }
 
-function useLastUpdate(): Date | null {
-  const [t, setT] = useState<Date | null>(null);
-  useEffect(() => {
-    const on = () => setT(new Date());
-    window.addEventListener('api-ok', on);
-    return () => window.removeEventListener('api-ok', on);
-  }, []);
-  return t;
-}
-
 export function App() {
   const t = useT();
   const hash = useHash();
-  const updated = useLastUpdate();
+  const alerts = usePoll(api.alerts, 30_000, 'alerts');
+  const open = alerts.data?.filter((a) => !a.closed_at).length ?? 0;
   const device = hash.match(/^#\/device\/(.+)$/);
   const page = device ? 'device' : hash === '#/alerts' ? 'alerts' : 'map';
 
   return (
     <>
       <header className="topbar">
+        <a href="#/" className="brand">
+          <span className="brand-name">{t.app.name}</span>
+          <span className="small">{t.app.tagline}</span>
+        </a>
         <nav>
           <a href="#/" aria-current={page === 'map' ? 'page' : undefined}>
             {t.nav.map}
           </a>
           <a href="#/alerts" aria-current={page === 'alerts' ? 'page' : undefined}>
-            {t.nav.alerts}
+            {open > 0 ? t.nav.alertsOpen(open) : t.nav.alerts}
           </a>
         </nav>
         <span className="grow" />
-        <div className="meta small">
-          <span>
-            {t.updated}: {formatTime(updated)}
-          </span>
-          <span className="mono">{apiOrigin()}</span>
-        </div>
+        <UpdatedAgo />
       </header>
       <main className={page === 'map' ? 'full' : undefined}>
         {device ? <DevicePage key={device[1]} id={decodeURIComponent(device[1])} /> : page === 'alerts' ? <AlertsPage /> : <MapPage />}

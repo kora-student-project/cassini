@@ -1,5 +1,6 @@
-/* Frameless monochrome UI: #000, #fff, #666 only. No boxes: hierarchy comes from type weight,
-   spacing and a few 1px dividers. The map tiles keep their own colours. */
+/* Monochrome UI: #000, #fff, #666 only. No boxes: hierarchy comes from size, weight, spacing,
+   a few 1px dividers, and one inverted (black) block for what needs action now.
+   The map tiles keep their own colours. */
 :root {
   --black: #000;
   --white: #fff;
@@ -23,56 +24,72 @@ body {
   line-height: 1.45;
 }
 
-h1, h2 { font-size: 14px; font-weight: bold; line-height: 1.25; margin: 0 0 var(--s2); }
+h1, h2, h3 { font-size: 14px; font-weight: bold; line-height: 1.25; margin: 0 0 var(--s2); }
 .large { font-size: 18px; }
+.xlarge { font-size: 24px; line-height: 1.2; }
+.lead { font-size: 16px; max-width: 70ch; }
+.strong { font-weight: bold; }
+.label { font-size: 12px; font-weight: bold; color: var(--grey); margin: var(--s3) 0 var(--s1); }
 p { margin: 0 0 var(--s2); }
 ul { margin: 0 0 var(--s3); padding-left: var(--s3); }
 li + li { margin-top: var(--s1); }
 a { color: var(--black); text-decoration: underline; text-underline-offset: 2px; }
 
 :focus:not(:focus-visible) { outline: none; }
-a:focus-visible, button:focus-visible, select:focus-visible, tr:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
 
-button,
-select {
+button {
   font: inherit;
   color: var(--black);
   background: var(--white);
   border: 0;
   padding: 0;
   cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-button { text-decoration: underline; text-underline-offset: 2px; }
 button:hover, button:active { background: var(--black); color: var(--white); }
-select { border-bottom: 1px solid var(--black); padding: 2px var(--s1) 2px 0; }
+
+/* The main action on an item: a black block, white text. */
+.btn {
+  display: inline-block;
+  padding: var(--s1) var(--s3);
+  background: var(--black);
+  color: var(--white);
+  font-size: 12px;
+  font-weight: bold;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn:hover { background: var(--black); color: var(--white); text-decoration: underline; }
 
 .small { font-size: 12px; color: var(--grey); }
 .num { font-variant-numeric: tabular-nums; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .error { margin-bottom: var(--s3); }
 .error p:first-child { font-weight: bold; }
+.disclaimer { margin-top: var(--s4); max-width: 60ch; }
 
 /* Layout shell */
 #root { display: flex; flex-direction: column; }
 .topbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s1) var(--s4);
+  align-items: center;
+  gap: var(--s2) var(--s4);
   padding: var(--s3) var(--s4);
 }
 .topbar .grow { flex: 1; }
+.brand { display: flex; flex-direction: column; text-decoration: none; }
+.brand-name { font-size: 18px; font-weight: bold; }
 .topbar nav { display: flex; gap: var(--s4); }
-.lang { font-size: 12px; font-weight: bold; }
-.meta { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); min-width: 0; }
-.meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar a { text-decoration: none; }
-.topbar a[aria-current='page'] { font-weight: bold; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-main { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s2) var(--s4) var(--s4); }
+.topbar nav a { text-decoration: none; }
+.topbar nav a[aria-current='page'] { font-weight: bold; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+main { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3) var(--s4) var(--s4); border-top: 1px solid var(--black); }
 main.full { padding: 0; overflow: hidden; }
 
 /* Tables: rows separated by hairlines, no cell frames */
-.table-wrap { overflow-x: auto; margin-bottom: var(--s3); }
+.table-wrap { overflow-x: auto; margin-bottom: var(--s3); container-type: inline-size; }
 table { border-collapse: collapse; width: 100%; }
 th,
 td {
@@ -84,46 +101,9 @@ td {
 }
 th { font-weight: bold; }
 thead th { border-bottom-color: var(--black); }
-tr.clickable { cursor: pointer; }
-/* Hover inversion only where there is a real pointer; touch screens would keep it stuck after a tap. */
-@media (hover: hover) {
-  tr.clickable:hover { background: var(--black); color: var(--white); }
-  tr.clickable:hover .status-marker svg { background: var(--white); }
-  tr.clickable:hover a,
-  tr.clickable:hover td::before,
-  .rows tr.clickable:hover .c-aside { color: var(--white); }
-}
-tr.is-selected td { font-weight: bold; }
-tr.is-selected td:first-child a { text-decoration-thickness: 2px; }
 tr.is-open td:first-child { font-weight: bold; }
 
-/* Details of the clicked zone, opened in place under its row. */
-tr.is-selected td { border-bottom: 0; }
-.row-details td { padding: 0 0 var(--s3); font-weight: normal; }
-.row-details ul { margin: 0 0 var(--s2); }
-.zone-devices { list-style: none; padding: 0; margin: 0 0 var(--s3); }
-.zone-devices li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2) 0; }
-.zone-devices li + li { border-top: 1px solid var(--grey); }
-.zone-devices .zd-name { font-weight: bold; }
-.zone-devices .zd-age { text-align: right; }
-
-/* Solid button for the main action on an item (no frame: a black block with white text). */
-.btn {
-  display: inline-block;
-  padding: var(--s1) var(--s3);
-  background: var(--black);
-  color: var(--white);
-  font-size: 12px;
-  font-weight: bold;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.btn:hover { text-decoration: underline; text-underline-offset: 3px; }
-.row-details h3 { font-size: 12px; font-weight: bold; color: var(--grey); margin: var(--s2) 0 var(--s1); }
-.row-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s4); }
-
-/* Responsive tables: when the table's own container is narrow, each row becomes a stacked block. */
-.table-wrap { container-type: inline-size; }
+/* Narrow tables become stacked "label: value" rows (container queries). */
 @container (max-width: 640px) {
   .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .stack, .stack tbody, .stack tr, .stack td { display: block; width: 100%; }
@@ -132,19 +112,6 @@ tr.is-selected td { border-bottom: 0; }
   .stack td::before { content: attr(data-label); color: var(--grey); font-weight: normal; }
   .stack td:first-child { display: block; font-weight: bold; padding-bottom: var(--s1); }
   .stack td:first-child::before { content: none; }
-
-  /* Device list: name + age on one line, status under it, confidence last. */
-  /* List rows: title + aside on one line, status under it, then label/value pairs. */
-  .rows tr { display: grid; grid-template-columns: 1fr auto; column-gap: var(--s3); padding: var(--s3) var(--s1); }
-  .rows td { grid-column: 1 / -1; }
-  .rows .c-title { grid-column: 1; }
-  .rows .c-aside { grid-column: 2; grid-row: 1; display: block; text-align: right; font-size: 12px; color: var(--grey); }
-  .rows .c-status { display: block; padding: var(--s1) 0; }
-  .rows .c-status::before, .rows .c-aside::before { content: none; }
-  .rows tr.is-selected { border-bottom: 0; padding-bottom: 0; }
-  .rows tr.row-details { display: block; padding: var(--s2) var(--s1) var(--s3); }
-  .rows .row-details td { display: block; font-weight: normal; padding: 0; }
-  .rows .row-details td::before { content: none; }
 }
 
 /* Status: shape + label, never colour */
@@ -161,41 +128,111 @@ tr.is-selected td { border-bottom: 0; }
 .map { position: absolute; inset: 0; }
 /* The one structural line on this page: map | messages. */
 .side { overflow-y: auto; padding: var(--s4); border-left: 1px solid var(--black); }
-.side > section { margin-bottom: var(--s4); }
-.disclaimer { margin-top: var(--s3); max-width: 60ch; }
 
-.summary ul { list-style: none; padding: 0; margin: var(--s3) 0 0; }
-.summary li { display: grid; grid-template-columns: 28px 3ch 1fr; align-items: center; gap: var(--s2); margin: 0 0 var(--s2); }
-.summary .count { font-size: 18px; font-weight: bold; font-variant-numeric: tabular-nums; text-align: right; }
-.summary .zero, .summary .zero .status-label { color: var(--grey); font-weight: normal; }
+.legend { position: absolute; left: 12px; bottom: 28px; z-index: 1000; background: var(--white); padding: var(--s2) var(--s3); max-width: 280px; font-size: 12px; }
+.legend summary { font-weight: bold; cursor: pointer; }
+.legend ul { list-style: none; padding: 0; margin: var(--s2) 0; }
+.legend li { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s1); }
+.legend .status-marker { width: 20px; min-height: 20px; }
+.legend .status-marker svg { width: 20px; max-height: 20px; }
 
-.selected { padding-bottom: var(--s4); border-bottom: 1px solid var(--grey); }
-.selected-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
-.selected-head h2 { margin: 0 0 var(--s2); }
-.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s1) var(--s3); margin: 0 0 var(--s3); }
-.facts dt { color: var(--grey); }
-.facts dd { margin: 0; }
+.headline { margin-bottom: var(--s3); }
+.headline .lead { color: var(--grey); }
 
-/* Map markers: shape plus device name. The white text stroke keeps the name legible on the coloured map. */
+/* Zones grouped by what they need: action first, normal last. */
+.zone-group { margin-top: var(--s4); }
+.group-title { padding-bottom: var(--s1); border-bottom: 2px solid var(--black); margin: 0; }
+.zones { list-style: none; padding: 0; margin: 0; }
+.zones > li + li { margin-top: 0; }
+.zone-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  width: 100%;
+  padding: var(--s3) 0;
+  text-align: left;
+  text-decoration: none;
+  border-bottom: 1px solid var(--grey);
+}
+.zone-row:hover { background: none; color: inherit; }
+.zone-row:hover .zone-name, .is-selected .zone-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.zone-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); }
+.zone-name { font-size: 16px; font-weight: bold; }
+.zone-reason { color: var(--grey); }
+
+/* Needs a field check: inverted block, impossible to miss even in black and white. */
+.zone-suspect .zone-row { background: var(--black); color: var(--white); padding: var(--s3); margin-top: var(--s2); border: 0; }
+.zone-suspect .zone-row:hover { background: var(--black); color: var(--white); }
+.zone-suspect .zone-row .small, .zone-suspect .zone-reason { color: var(--white); }
+/* The marker is drawn for a white background; flip it so it still reads as a solid square here. */
+.zone-suspect .zone-row .status-marker svg { filter: invert(1); }
+.zone-suspect .zone-row .zone-name { font-size: 18px; }
+/* Drying out: a heavy rule on the left. */
+.zone-watch .zone-row { border-left: 4px solid var(--black); padding-left: var(--s3); }
+/* Normal: compact, one quiet line. */
+.zone-ok .zone-row { flex-direction: row; justify-content: space-between; align-items: baseline; padding: var(--s2) 0; }
+.zone-ok .zone-head { gap: var(--s2); justify-content: flex-start; }
+.zone-ok .zone-name { font-size: 14px; }
+.zone-ok .status-label { font-weight: normal; }
+
+.zone-details { padding: 0 0 var(--s3); border-bottom: 1px solid var(--grey); }
+.zone-suspect .zone-details { padding: 0 var(--s3) var(--s3); border-bottom: 0; border-left: 4px solid var(--black); border-right: 4px solid var(--black); border-bottom: 4px solid var(--black); }
+.zone-details ul { margin: var(--s3) 0 0; }
+.zone-devices { list-style: none; padding: 0; margin: 0 0 var(--s3); }
+.zone-devices li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2) 0; }
+.zone-devices li + li { border-top: 1px solid var(--grey); }
+.zd-name { font-weight: bold; }
+.zd-age { text-align: right; }
+
+@media (max-width: 800px) {
+  .topbar { padding: var(--s3) var(--s3) var(--s2); }
+  .topbar .grow { display: none; }
+  main { padding: var(--s2) var(--s3) var(--s4); }
+  .map-layout { display: block; height: auto; }
+  main.full { overflow-y: auto; }
+  /* The map stays pinned at the top while the list scrolls under it, so a tap on a zone visibly moves it. */
+  .map-wrap { position: sticky; top: 0; z-index: 1100; height: 42svh; min-height: 240px; border-bottom: 1px solid var(--black); }
+  .legend { bottom: 24px; left: 8px; }
+  .side { overflow: visible; padding: var(--s3); border-left: 0; }
+  .zone-row { scroll-margin-top: calc(42svh + var(--s3)); }
+}
+
+/* Device page */
+.device { max-width: 1200px; }
+.device > section { padding: var(--s4) 0; border-top: 1px solid var(--grey); }
+.device > section:first-of-type { border-top: 0; padding-top: var(--s2); }
+.crumbs { margin-bottom: var(--s2); }
+.title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s3); }
+.title-row h1 { margin: 0; }
+.status-big { margin: var(--s2) 0; }
+.status-big .status-label { font-size: 20px; font-weight: bold; }
+.todo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-top: var(--s3); }
+.todo .label { margin-top: 0; }
+.todo p { margin: 0; }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s4); margin-bottom: var(--s3); }
+.section-head h2 { margin: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 var(--s4); margin-bottom: var(--s2); }
+.tile { padding: var(--s3) 0; border-bottom: 1px solid var(--grey); }
+.tile p { margin: 0; }
+.tile-value { font-size: 28px; font-weight: bold; line-height: 1.2; margin: var(--s1) 0 !important; }
+.periods { display: flex; gap: var(--s3); }
+.periods button { text-decoration: none; }
+.periods .is-current { font-weight: bold; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.periods button:hover { background: none; color: inherit; text-decoration: underline; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--s4); }
+.chart { margin: 0; min-width: 0; }
+.chart figcaption { font-weight: bold; margin-bottom: var(--s2); }
+.chart svg { display: block; }
+.chart svg text { font-family: inherit; font-size: 12px; fill: var(--grey); }
+.technical summary { font-weight: bold; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; margin-bottom: var(--s2); }
+
+/* Map markers */
 .mk { position: relative; }
 .mk svg { display: block; }
-.mk-name {
-  position: absolute;
-  left: calc(100% + 6px);
-  top: 50%;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: bold;
-  color: var(--black);
-  -webkit-text-stroke: 3px var(--white);
-  paint-order: stroke fill;
-  pointer-events: none;
-}
-.zone-name {
+.zone-label {
   position: absolute;
   /* Sits a little above the zone centre so it does not cover a device marker there. */
-  transform: translate(-50%, calc(-50% - 18px));
+  transform: translate(-50%, calc(-50% - 26px));
   white-space: nowrap;
   font-size: 14px;
   font-weight: bold;
@@ -204,39 +241,7 @@ tr.is-selected td { border-bottom: 0; }
   paint-order: stroke fill;
   pointer-events: none;
 }
-.zone-name.is-selected { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.mk-selected { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-
-@media (max-width: 800px) {
-  .topbar { padding: var(--s3) var(--s3) var(--s2); }
-  .topbar .grow { display: none; }
-  .meta { width: 100%; gap: 0 var(--s3); }
-  .side > section { margin-bottom: var(--s3); }
-  main { padding: var(--s2) var(--s3) var(--s4); }
-  .map-layout { display: block; height: auto; }
-  main.full { overflow-y: auto; }
-  /* The map stays pinned at the top while the list scrolls under it, so a tap on a row visibly moves it. */
-  .map-wrap { position: sticky; top: 0; z-index: 1100; height: 42svh; min-height: 240px; border-bottom: 1px solid var(--black); }
-  .rows tr { scroll-margin-top: calc(42svh + var(--s3)); }
-  .side { overflow: visible; padding: var(--s3); border-left: 0; }
-}
-
-/* Node page */
-.device { max-width: 1200px; }
-.device > section { padding: var(--s4) 0; border-top: 1px solid var(--grey); }
-.device > section:first-of-type { border-top: 0; padding-top: var(--s2); }
-.device-head .status-label { font-size: 18px; }
-.device-head .facts { margin-top: var(--s3); }
-.crumbs { margin-bottom: var(--s2); }
-.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s4); margin-bottom: var(--s3); }
-.section-head h2 { margin: 0; }
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 var(--s4); }
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--s4); }
-.chart { margin: 0; min-width: 0; }
-.chart figcaption { font-weight: bold; margin-bottom: var(--s2); }
-.chart svg { display: block; }
-.chart svg text { font-family: inherit; font-size: 12px; fill: var(--grey); }
-.notice { font-weight: bold; }
+.zone-label.is-selected { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* Minimal Leaflet layout (leaflet.css is not imported, so no non-compliant defaults reach the build). */
 .leaflet-container {

@@ -336,7 +336,7 @@ def assess(d: Device, t: Optional[datetime] = None) -> dict:
     base = {"device_id": d.device_id, "name": d.name, "is_simulated": d.is_simulated, "disclaimer": DISCLAIMER, "assessed_at": iso(t)}
     if r is None or (t - r["received_at"]).total_seconds() > OFFLINE_AFTER_S:
         mins = None if r is None else int((t - r["received_at"]).total_seconds() // 60)
-        reason = "No readings received from the device yet." if r is None else f"No readings for {mins} min."
+        reason = "The sensor has not sent anything yet." if r is None else f"No message from the sensor for {mins} min."
         return {**base, "status": "offline", "confidence": None, "reasons": [reason], "signals": {}}
 
     water, temp, hum = r.get("water_level_pct"), r.get("air_temp_c"), r.get("air_humidity_pct")
@@ -356,13 +356,13 @@ def assess(d: Device, t: Optional[datetime] = None) -> dict:
     fired = [k for k, s in signals.items() if s["fired"]]
     reasons = []
     if signals["C_DRY"]["fired"]:
-        reasons.append(f"Water level {water:.0f} % is below the dryness threshold ({DRY_THRESHOLD_PCT:.0f} %).")
+        reasons.append(f"The peat is dry: water {water:.0f} % (dry below {DRY_THRESHOLD_PCT:.0f} %).")
     if signals["I_HEAT"]["fired"]:
-        reasons.append(f"Air temperature {temp:.1f} °C is above {HEAT_THRESHOLD_C:.0f} °C.")
+        reasons.append(f"The air is hot: {temp:.1f} °C (hot above {HEAT_THRESHOLD_C:.0f} °C).")
     if signals["I_LOW_HUMIDITY"]["fired"]:
-        reasons.append(f"Air humidity {hum:.0f} % is below {LOW_HUMIDITY_PCT:.0f} %.")
+        reasons.append(f"The air is dry: humidity {hum:.0f} % (dry below {LOW_HUMIDITY_PCT:.0f} %).")
     if signals["I_HOTSPOT"]["fired"]:
-        reasons.append(f"Satellite hotspot {near_m:.0f} m away in the last {HOTSPOT_MAX_AGE_H:.0f} h.")
+        reasons.append(f"A satellite saw heat {near_m:.0f} m away in the last {HOTSPOT_MAX_AGE_H:.0f} h.")
 
     heat = signals["I_HEAT"]["fired"]
     dry = signals["C_DRY"]["fired"] or signals["I_LOW_HUMIDITY"]["fired"]
@@ -373,7 +373,7 @@ def assess(d: Device, t: Optional[datetime] = None) -> dict:
         status, confidence = "watch", 0.5
     else:
         status, confidence = "ok", 0.6
-        reasons.append("No signal above the demo thresholds.")
+        reasons.append("Water and air are within normal range.")
     return {**base, "status": status, "confidence": round(confidence, 2), "reasons": reasons, "signals": signals}
 
 

@@ -11,6 +11,19 @@ firmware/   ESP8266 node (Wemos D1 mini, PlatformIO) -> firmware/src/main.cpp
 docs/       wiring diagram                        -> docs/wiring.svg
 ```
 
+## Design
+
+Screens and components: [Figma: Peat fire monitoring, clear UI](https://www.figma.com/design/JhLXSNtHHYwUYiqUZXzTnS) (desktop map, device page, phone map).
+
+Rules the UI follows so it needs no explaining:
+
+- the header says what the site is;
+- the map page opens with one sentence on what needs attention;
+- zones are grouped by what they need, with the urgent one as a black block;
+- every status says what to do ("Possible fire: check on site");
+- every reading is shown next to its limit ("28 %, dry below 35 %");
+- codes and raw values sit under "Technical details".
+
 ## Run the demo (one command)
 
 Needs Python 3.9+ and Node.js 18+.

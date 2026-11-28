@@ -7,6 +7,8 @@ interface Props {
   unit: string;
   points: { t: number; v: number }[];
   threshold?: number | null;
+  /** One line explaining the dashed threshold line, in the reader's words. */
+  thresholdNote?: string;
 }
 
 const H = 160;
@@ -46,7 +48,7 @@ export function LineChart(props: Props) {
   );
 }
 
-function Chart({ caption, unit, points, threshold, W }: Props & { W: number }) {
+function Chart({ caption, unit, points, threshold, thresholdNote, W }: Props & { W: number }) {
   const t = useT();
   if (points.length === 0) {
     return (
@@ -98,7 +100,7 @@ function Chart({ caption, unit, points, threshold, W }: Props & { W: number }) {
           {formatClock(t1)}
         </text>
       </svg>
-      {threshold != null && <p className="small">{t.device.dryLine(formatNum(threshold), unit)}</p>}
+      {thresholdNote && <p className="small">{thresholdNote}</p>}
     </>
   );
 }

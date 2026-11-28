@@ -1,23 +1,20 @@
 import { api, type Alert, type Status } from '../api';
 import { usePoll } from '../usePoll';
 import { formatTime } from '../format';
-import { useT, type Strings } from '../i18n';
+import { useT } from '../i18n';
 import { Fetched } from './Fetched';
+import { StatusTag } from './StatusMarker';
 
 const isOpen = (a: Alert) => !a.closed_at;
-
-/** English label when the level is a status code, otherwise the level as returned. */
-function levelLabel(t: Strings, a: Alert): string {
-  return (a.level && t.status[a.level as Status]) || a.level || '—';
-}
 
 export function AlertsPage() {
   const t = useT();
   const s = t.alerts;
   const q = usePoll(api.alerts, 30_000, 'alerts');
   return (
-    <>
-      <h1 className="large">{s.title}</h1>
+    <div className="device">
+      <h1 className="xlarge">{s.title}</h1>
+      <p className="lead">{s.intro}</p>
       <Fetched q={q}>
         {(alerts) => {
           const rows = [...alerts].sort(
@@ -26,33 +23,33 @@ export function AlertsPage() {
           if (rows.length === 0) return <p>{s.none}</p>;
           return (
             <>
-              <p className="small">{s.open(rows.filter(isOpen).length, rows.length)}</p>
+              <p className="strong">{s.open(rows.filter(isOpen).length, rows.length)}</p>
               <div className="table-wrap">
                 <table className="stack">
                   <thead>
                     <tr>
-                      <th>{s.device}</th>
-                      <th>{s.level}</th>
+                      <th>{s.sensor}</th>
+                      <th>{s.status}</th>
                       <th>{s.opened}</th>
                       <th>{s.closed}</th>
-                      <th>{s.acknowledged}</th>
                       <th>{s.description}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((a, i) => (
                       <tr key={a.id ?? i} className={isOpen(a) ? 'is-open' : undefined}>
-                        <td data-label={s.device}>
+                        <td data-label={s.sensor}>
                           {a.device_id ? <a href={`#/device/${encodeURIComponent(a.device_id)}`}>{a.device_name || a.device_id}</a> : '—'}
                         </td>
-                        <td data-label={s.level}>{levelLabel(t, a)}</td>
+                        <td data-label={s.status}>
+                          {a.level && a.level in t.status ? <StatusTag status={a.level as Status} /> : a.level || '—'}
+                        </td>
                         <td className="num" data-label={s.opened}>
                           {formatTime(a.opened_at)}
                         </td>
                         <td className="num" data-label={s.closed}>
-                          {formatTime(a.closed_at)}
+                          {a.closed_at ? formatTime(a.closed_at) : <strong>{s.stillOpen}</strong>}
                         </td>
-                        <td data-label={s.acknowledged}>{a.acknowledged || a.acknowledged_at ? t.yes : t.no}</td>
                         <td data-label={s.description}>{a.description || a.message || '—'}</td>
                       </tr>
                     ))}
@@ -63,6 +60,6 @@ export function AlertsPage() {
           );
         }}
       </Fetched>
-    </>
+    </div>
   );
 }

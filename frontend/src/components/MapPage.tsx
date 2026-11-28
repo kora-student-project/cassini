@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   apiOrigin,
@@ -13,7 +13,7 @@ import {
   type ZoneProps,
 } from '../api';
 import { usePoll } from '../usePoll';
-import { formatAge, formatConfidence } from '../format';
+import { formatAge } from '../format';
 import { useT, type Strings } from '../i18n';
 import { Fetched } from './Fetched';
 import { STATUS_ORDER, StatusTag, markerSize, markerSvg, statusLabel } from './StatusMarker';
@@ -127,7 +127,7 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
       (p.device_ids ?? []).forEach((id) => zoneOfDevice.set(id, p.zone_id));
       const poly = L.polygon(latlngs, zoneStyle(p.status, selected)).on('click', () => onSelect(p.zone_id)).addTo(g);
       L.marker(poly.getBounds().getCenter(), {
-        icon: L.divIcon({ className: '', html: `<span class="zone-name${selected ? ' is-selected' : ''}">${escapeHtml(p.name)}</span>`, iconSize: [0, 0] }),
+        icon: L.divIcon({ className: '', html: `<span class="zone-label${selected ? ' is-selected' : ''}">${escapeHtml(p.name)}</span>`, iconSize: [0, 0] }),
         interactive: false,
         keyboard: false,
       }).addTo(g);
@@ -178,67 +178,108 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  return <div ref={el} className="map" role="region" aria-label={t.zones.mapLabel} />;
+  return <div ref={el} className="map" role="region" aria-label={t.map.label} />;
 }
 
-/** How many zones are in each status: the first thing a dispatcher reads. */
-function Summary({ zones }: { zones: ZoneFeature[] }) {
+const GROUPS: { key: 'suspect' | 'watch' | 'nodata' | 'ok'; statuses: ZoneStatus[] }[] = [
+  { key: 'suspect', statuses: ['suspect'] },
+  { key: 'watch', statuses: ['watch'] },
+  { key: 'nodata', statuses: ['offline', 'empty'] },
+  { key: 'ok', statuses: ['ok'] },
+];
+
+/** Map key. Open on wide screens; a one-line toggle on phones, where the map is small. */
+function Legend() {
   const t = useT();
+  const [open] = useState(() => window.matchMedia('(min-width: 801px)').matches);
+  const items: [Status | 'hotspot', string][] = [
+    ['suspect', t.status.suspect],
+    ['watch', t.status.watch],
+    ['ok', t.status.ok],
+    ['offline', t.status.offline],
+    ['hotspot', t.map.legendHotspot],
+  ];
   return (
-    <section className="summary" aria-labelledby="summary-title">
-      <h1 id="summary-title" className="large">
-        {t.zones.summary}
-      </h1>
+    <details className="legend" open={open}>
+      <summary>{t.map.legendToggle}</summary>
       <ul>
-        {ZONE_ORDER.map((s) => {
-          const n = zones.filter((z) => z.properties.status === s).length;
-          if (s === 'empty' && n === 0) return null;
-          return (
-            <li key={s} className={`status-${zoneMarker(s)}${n === 0 ? ' zero' : ''}`}>
-              <span className="status-marker" dangerouslySetInnerHTML={{ __html: markerSvg(zoneMarker(s)) }} />
-              <span className="count">{n}</span>
-              <span className="status-label">{t.zones.status[s]}</span>
-            </li>
-          );
-        })}
+        {items.map(([k, label]) => (
+          <li key={k}>
+            <span className="status-marker" dangerouslySetInnerHTML={{ __html: markerSvg(k) }} />
+            {label}
+          </li>
+        ))}
       </ul>
-    </section>
+      <p className="small">{t.map.legendShade}</p>
+    </details>
   );
 }
 
-/** Zone details opened in place, directly under the clicked zone, so the list never jumps. */
-function Details({ z, devices }: { z: ZoneProps; devices: DeviceProps[] }) {
+interface ZoneItemProps {
+  z: ZoneProps;
+  devices: Feature<DeviceProps>[];
+  selected: boolean;
+  onSelect: () => void;
+  onClose: () => void;
+  rowRef: (el: HTMLButtonElement | null) => void;
+}
+
+/** One zone: a clickable row, and its details opened in place under it. */
+function ZoneItem({ z, devices, selected, onSelect, onClose, rowRef }: ZoneItemProps) {
   const t = useT();
   const inZone = devices
-    .filter((d) => (z.device_ids ?? []).includes(d.device_id))
-    .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
+    .filter((f) => (z.device_ids ?? []).includes(f.properties.device_id))
+    .sort((a, b) => STATUS_ORDER[a.properties.status] - STATUS_ORDER[b.properties.status]);
+  const reason = z.reasons?.[0] ?? (z.status === 'ok' ? t.zones.allNormalReason : '');
+  const worst = inZone[0];
+  const at = worst?.geometry ? `${worst.geometry.coordinates[1].toFixed(5)}, ${worst.geometry.coordinates[0].toFixed(5)}` : '—';
+  const todo = t.zones.todo[z.status]?.(worst ? worst.properties.name || worst.properties.device_id : '', at);
   return (
-    <>
-      {z.reasons && z.reasons.length > 0 && (
-        <ul>
-          {z.reasons.map((r, i) => (
-            <li key={i}>{r}</li>
-          ))}
-        </ul>
+    <li className={`zone zone-${z.status}${selected ? ' is-selected' : ''}`}>
+      <button ref={rowRef} className="zone-row" aria-expanded={selected} title={t.zones.showOnMap} onClick={onSelect}>
+        <span className="zone-head">
+          <span className="zone-name">{z.name}</span>
+          <span className="small">{t.zones.sensors(z.device_ids?.length ?? 0)}</span>
+        </span>
+        <StatusTag status={zoneMarker(z.status)} label={t.zones.status[z.status]} />
+        {z.status !== 'ok' && reason && <span className="zone-reason">{reason}</span>}
+      </button>
+      {selected && (
+        <div className="zone-details">
+          {z.reasons && z.reasons.length > 0 && (
+            <ul>
+              {z.reasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          )}
+          {todo && (
+            <>
+              <p className="label">{t.zones.whatToDo}</p>
+              <p className="strong">{todo}</p>
+            </>
+          )}
+          <p className="label">{t.zones.sensorsIn}</p>
+          {inZone.length === 0 ? (
+            <p className="small">{t.zones.noSensorsIn}</p>
+          ) : (
+            <ul className="zone-devices">
+              {inZone.map(({ properties: d }) => (
+                <li key={d.device_id}>
+                  <span className="zd-name">{deviceName(t, d)}</span>
+                  <span className="small zd-age">{t.zones.lastMessage(formatAge(d.age_seconds))}</span>
+                  <StatusTag status={d.status} />
+                  <a className="btn" href={`#/device/${encodeURIComponent(d.device_id)}`} aria-label={t.zones.detailsFor(deviceName(t, d))}>
+                    {t.zones.details}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button onClick={onClose}>{t.map.close}</button>
+        </div>
       )}
-      <h3>{t.zones.devicesIn}</h3>
-      {inZone.length === 0 ? (
-        <p className="small">{t.zones.noDevicesIn}</p>
-      ) : (
-        <ul className="zone-devices">
-          {inZone.map((d) => (
-            <li key={d.device_id}>
-              <span className="zd-name">{deviceName(t, d)}</span>
-              <span className="small zd-age">{formatAge(d.age_seconds)}</span>
-              <StatusTag status={d.status} />
-              <a className="btn" href={`#/device/${encodeURIComponent(d.device_id)}`} aria-label={t.zones.detailsFor(deviceName(t, d))}>
-                {t.zones.details}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    </li>
   );
 }
 
@@ -248,16 +289,14 @@ export function MapPage() {
   const zq = usePoll(api.zones, 30_000, 'zones');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapProps['focus']>(null);
-  const rows = useRef(new Map<string, HTMLTableRowElement>());
+  const rows = useRef(new Map<string, HTMLButtonElement>());
 
   // Derived only when new data arrives, so the map is not redrawn on unrelated re-renders.
-  const { deviceFeatures, hotspots, devices } = useMemo(() => {
+  const { deviceFeatures, hotspots } = useMemo(() => {
     const fc = q.data ?? EMPTY;
-    const deviceFeatures = fc.features.filter((f): f is Feature<DeviceProps> => isDevice(f.properties));
     return {
-      deviceFeatures,
+      deviceFeatures: fc.features.filter((f): f is Feature<DeviceProps> => isDevice(f.properties)),
       hotspots: fc.features.filter((f): f is Feature<HotspotProps> => !isDevice(f.properties)),
-      devices: deviceFeatures.map((f) => f.properties),
     };
   }, [q.data]);
   const zones = useMemo(
@@ -267,9 +306,6 @@ export function MapPage() {
         .sort((a, b) => zoneRank(a.properties.status) - zoneRank(b.properties.status) || a.properties.name.localeCompare(b.properties.name)),
     [zq.data],
   );
-
-  // Placeholder zones carry no confidence; hide the column instead of repeating "—".
-  const hasConfidence = zones.some((z) => z.properties.confidence != null);
 
   // Map click on a zone or one of its devices: open the zone in the list and bring its row into view.
   const fromMap = useCallback((id: string) => {
@@ -282,80 +318,57 @@ export function MapPage() {
     setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
   };
 
+  const counts = Object.fromEntries(ZONE_ORDER.map((s) => [s, zones.filter((z) => z.properties.status === s).length])) as Record<ZoneStatus, number>;
+  const top = zones[0]?.properties;
+  // Zone reasons start with the sensor name ("Node 03: …"); the headline names the zone instead.
+  const firstReason = top && top.status !== 'ok' ? top.reasons?.[0]?.replace(/^[^:]+:\s*/, '') : undefined;
+  const lead = [firstReason ? `${top!.name}: ${firstReason}` : '', t.zones.summary(counts)].filter(Boolean).join(' ');
+
   return (
     <div className="map-layout">
       <div className="map-wrap">
         <LeafletMap devices={deviceFeatures} hotspots={hotspots} zones={zones} selectedId={selectedId} focus={focus} onSelect={fromMap} />
+        <Legend />
       </div>
       <div className="side">
-        {q.data && <Summary zones={zones} />}
-        <Fetched q={q} hint={t.checkServer(apiOrigin())}>
+        <Fetched q={zq} hint={t.checkServer(apiOrigin())}>
           {() =>
             zones.length === 0 ? (
               <p>{t.zones.none}</p>
             ) : (
-              <div className="table-wrap">
-                <table className="stack rows">
-                  <thead>
-                    <tr>
-                      <th>{t.zones.zone}</th>
-                      <th>{t.zones.statusCol}</th>
-                      <th>{t.zones.devices}</th>
-                      <th>{t.zones.area}</th>
-                      {hasConfidence && <th>{t.zones.confidence}</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {zones.map(({ properties: z }) => {
-                      const selected = z.zone_id === selectedId;
-                      return (
-                        <Fragment key={z.zone_id}>
-                          <tr
-                            ref={(el) => {
+              <>
+                <section className="headline">
+                  <h1 className="xlarge">{t.zones.headline(counts)}</h1>
+                  {lead && <p className="lead">{lead}</p>}
+                </section>
+                {GROUPS.map((g) => {
+                  const items = zones.filter((z) => g.statuses.includes(z.properties.status));
+                  if (items.length === 0) return null;
+                  return (
+                    <section className="zone-group" key={g.key} aria-label={t.zones.groups[g.key]}>
+                      <h2 className="group-title">
+                        {t.zones.groups[g.key]} <span className="small">({items.length})</span>
+                      </h2>
+                      <ul className="zones">
+                        {items.map(({ properties: z }) => (
+                          <ZoneItem
+                            key={z.zone_id}
+                            z={z}
+                            devices={deviceFeatures}
+                            selected={z.zone_id === selectedId}
+                            onSelect={() => fromList(z.zone_id)}
+                            onClose={() => setSelectedId(null)}
+                            rowRef={(el) => {
                               if (el) rows.current.set(z.zone_id, el);
                               else rows.current.delete(z.zone_id);
                             }}
-                            className={`clickable${selected ? ' is-selected' : ''}`}
-                            tabIndex={0}
-                            aria-expanded={selected}
-                            title={t.zones.showOnMap}
-                            onClick={() => fromList(z.zone_id)}
-                            onKeyDown={(e) => e.key === 'Enter' && fromList(z.zone_id)}
-                          >
-                            <td className="c-title" data-label={t.zones.zone}>
-                              {z.name}
-                            </td>
-                            <td className="c-status" data-label={t.zones.statusCol}>
-                              <StatusTag status={zoneMarker(z.status)} label={t.zones.status[z.status]} />
-                            </td>
-                            <td className="c-aside num" data-label={t.zones.devices}>
-                              {t.zones.count(z.device_ids?.length ?? 0)}
-                            </td>
-                            <td className="num" data-label={t.zones.area}>
-                              {z.area_ha == null ? '—' : t.zones.ha(z.area_ha)}
-                            </td>
-                            {hasConfidence && (
-                              <td className="num" data-label={t.zones.confidence}>
-                                {formatConfidence(z.confidence)}
-                              </td>
-                            )}
-                          </tr>
-                          {selected && (
-                            <tr className="row-details">
-                              <td colSpan={hasConfidence ? 5 : 4}>
-                                <Details z={z} devices={devices} />
-                                <div className="row-actions">
-                                  <button onClick={() => setSelectedId(null)}>{t.map.close}</button>
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </>
             )
           }
         </Fetched>
