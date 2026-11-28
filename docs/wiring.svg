@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" width="1000" height="760" font-family="Helvetica, Arial, sans-serif">
+  <title>Peat fire monitoring node: wiring of Wemos D1 mini, DHT11, GPS NEO-6M and HW-038</title>
+  <defs>
+    <g id="gnd">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#111" stroke-width="2"/>
+      <line x1="-9" y1="8" x2="9" y2="8" stroke="#111" stroke-width="2"/>
+      <line x1="-6" y1="12" x2="6" y2="12" stroke="#111" stroke-width="2"/>
+      <line x1="-3" y1="16" x2="3" y2="16" stroke="#111" stroke-width="2"/>
+    </g>
+  </defs>
+  <rect width="1000" height="760" fill="#fff"/>
+
+  <text x="40" y="44" font-size="22" font-weight="bold" fill="#111">Peat fire monitoring node: wiring</text>
+  <text x="40" y="68" font-size="13" fill="#555">Wemos D1 mini (ESP8266) + DHT11 + GPS NEO-6M + HW-038 water level sensor. Every ground symbol connects to G.</text>
+
+  <!-- ============ Wires (drawn first, pins on top) ============ -->
+  <g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- HW-038 +  <- D1 (switched power) -->
+    <path d="M252,195 H300 V110 H680 V300 H588" stroke="#ae3ec9"/>
+    <!-- HW-038 S  -> A0 -->
+    <path d="M252,230 H340 V260 H412" stroke="#1c7ed6"/>
+    <!-- GPS RX <- D6 (optional) -->
+    <path d="M252,380 H412" stroke="#0c8599" stroke-dasharray="10 7"/>
+    <!-- GPS TX -> D7 -->
+    <path d="M252,410 H330 V420 H412" stroke="#2b8a3e"/>
+    <!-- GPS VCC <- 5V -->
+    <path d="M252,440 H310 V610 H640 V500 H588" stroke="#e8590c"/>
+    <!-- DHT11 DATA -> D2 -->
+    <path d="M788,300 H700 V340 H588" stroke="#e0a800"/>
+    <!-- DHT11 VCC <- 3V3 (hops over the 5V wire) -->
+    <path d="M788,360 H760 V590 H647 A7,7 0 0,0 633,590 H380 V500 H412" stroke="#d6336c"/>
+  </g>
+
+  <!-- Ground stubs -->
+  <g fill="none" stroke="#111" stroke-width="3">
+    <path d="M252,160 H285 V170"/>
+    <path d="M252,470 H285 V480"/>
+    <path d="M788,330 H740 V340"/>
+    <path d="M588,460 H620 V468"/>
+  </g>
+  <use href="#gnd" x="285" y="170"/>
+  <use href="#gnd" x="285" y="480"/>
+  <use href="#gnd" x="740" y="340"/>
+  <use href="#gnd" x="620" y="468"/>
+
+  <!-- ============ Wemos D1 mini ============ -->
+  <rect x="400" y="170" width="200" height="390" rx="10" fill="#1d3557"/>
+  <rect x="425" y="182" width="150" height="34" rx="3" fill="#2f4f7a"/>
+  <path d="M435,205 h10 v-14 h10 v14 h10 v-14 h10 v14 h10 v-14 h10 v14 h10 v-14 h10 v14 h10" fill="none" stroke="#9fb7d9" stroke-width="2"/>
+  <rect x="445" y="300" width="110" height="90" rx="4" fill="#c9ccd1"/>
+  <text x="500" y="340" font-size="13" font-weight="bold" fill="#1d3557" text-anchor="middle">ESP8266</text>
+  <text x="500" y="358" font-size="11" fill="#1d3557" text-anchor="middle">ESP-12F</text>
+  <text x="500" y="430" font-size="15" font-weight="bold" fill="#fff" text-anchor="middle">WEMOS</text>
+  <text x="500" y="448" font-size="13" fill="#fff" text-anchor="middle">D1 mini</text>
+  <rect x="470" y="548" width="60" height="22" rx="3" fill="#adb5bd"/>
+  <text x="500" y="540" font-size="10" fill="#c9d4e5" text-anchor="middle">USB: power + upload</text>
+
+  <g font-size="12" font-weight="bold" fill="#fff">
+    <text x="424" y="224">RST</text><text x="424" y="264">A0</text><text x="424" y="304">D0</text><text x="424" y="344">D5</text>
+    <text x="424" y="384">D6</text><text x="424" y="424">D7</text><text x="424" y="464">D8</text><text x="424" y="504">3V3</text>
+  </g>
+  <g font-size="12" font-weight="bold" fill="#fff" text-anchor="end">
+    <text x="576" y="224">TX</text><text x="576" y="264">RX</text><text x="576" y="304">D1</text><text x="576" y="344">D2</text>
+    <text x="576" y="384">D3</text><text x="576" y="424">D4</text><text x="576" y="464">G</text><text x="576" y="504">5V</text>
+  </g>
+  <g fill="#f1c40f" stroke="#333" stroke-width="1.5">
+    <circle cx="412" cy="220" r="6"/><circle cx="412" cy="260" r="6"/><circle cx="412" cy="300" r="6"/><circle cx="412" cy="340" r="6"/>
+    <circle cx="412" cy="380" r="6"/><circle cx="412" cy="420" r="6"/><circle cx="412" cy="460" r="6"/><circle cx="412" cy="500" r="6"/>
+    <circle cx="588" cy="220" r="6"/><circle cx="588" cy="260" r="6"/><circle cx="588" cy="300" r="6"/><circle cx="588" cy="340" r="6"/>
+    <circle cx="588" cy="380" r="6"/><circle cx="588" cy="420" r="6"/><circle cx="588" cy="460" r="6"/><circle cx="588" cy="500" r="6"/>
+  </g>
+
+  <!-- ============ HW-038 water level sensor ============ -->
+  <rect x="100" y="130" width="160" height="130" rx="6" fill="#c0392b"/>
+  <g stroke="#f5c6aa" stroke-width="5">
+    <line x1="112" y1="150" x2="112" y2="248"/><line x1="124" y1="150" x2="124" y2="248"/><line x1="136" y1="150" x2="136" y2="248"/>
+    <line x1="148" y1="150" x2="148" y2="248"/><line x1="160" y1="150" x2="160" y2="248"/>
+  </g>
+  <text x="176" y="150" font-size="13" font-weight="bold" fill="#fff">HW-038</text>
+  <text x="176" y="166" font-size="10" fill="#fff">water level</text>
+  <g font-size="12" font-weight="bold" fill="#fff" text-anchor="end">
+    <text x="240" y="164">−</text><text x="240" y="199">+</text><text x="240" y="234">S</text>
+  </g>
+  <g fill="#f1c40f" stroke="#333" stroke-width="1.5">
+    <circle cx="252" cy="160" r="6"/><circle cx="252" cy="195" r="6"/><circle cx="252" cy="230" r="6"/>
+  </g>
+  <text x="100" y="280" font-size="11" fill="#555">Probe strip goes into a perforated tube</text>
+  <text x="100" y="294" font-size="11" fill="#555">in the peat; only the strip gets wet.</text>
+
+  <!-- ============ GPS NEO-6M ============ -->
+  <rect x="100" y="355" width="160" height="150" rx="6" fill="#2b6a8f"/>
+  <rect x="116" y="400" width="66" height="66" rx="4" fill="#e9dcc2" stroke="#b9a77f" stroke-width="2"/>
+  <text x="149" y="438" font-size="10" fill="#6b5b3a" text-anchor="middle">antenna</text>
+  <text x="116" y="378" font-size="13" font-weight="bold" fill="#fff">GPS NEO-6M</text>
+  <g font-size="12" font-weight="bold" fill="#fff" text-anchor="end">
+    <text x="240" y="384">RX</text><text x="240" y="414">TX</text><text x="240" y="444">VCC</text><text x="240" y="474">GND</text>
+  </g>
+  <g fill="#f1c40f" stroke="#333" stroke-width="1.5">
+    <circle cx="252" cy="380" r="6"/><circle cx="252" cy="410" r="6"/><circle cx="252" cy="440" r="6"/><circle cx="252" cy="470" r="6"/>
+  </g>
+  <text x="100" y="525" font-size="11" fill="#555">Antenna faces the sky; first fix outdoors</text>
+  <text x="100" y="539" font-size="11" fill="#555">can take 1–5 minutes.</text>
+
+  <!-- ============ DHT11 ============ -->
+  <rect x="780" y="265" width="150" height="120" rx="6" fill="#2f6fdb"/>
+  <rect x="835" y="278" width="80" height="94" rx="4" fill="#5b8ee6"/>
+  <g stroke="#2f6fdb" stroke-width="3">
+    <line x1="845" y1="292" x2="905" y2="292"/><line x1="845" y1="306" x2="905" y2="306"/><line x1="845" y1="320" x2="905" y2="320"/>
+    <line x1="845" y1="334" x2="905" y2="334"/><line x1="845" y1="348" x2="905" y2="348"/><line x1="845" y1="362" x2="905" y2="362"/>
+  </g>
+  <text x="855" y="405" font-size="13" font-weight="bold" fill="#111" text-anchor="middle">DHT11</text>
+  <text x="855" y="420" font-size="11" fill="#555" text-anchor="middle">air temperature + humidity</text>
+  <g font-size="12" font-weight="bold" fill="#fff">
+    <text x="800" y="304">DATA</text><text x="800" y="334">GND</text><text x="800" y="364">VCC</text>
+  </g>
+  <g fill="#f1c40f" stroke="#333" stroke-width="1.5">
+    <circle cx="788" cy="300" r="6"/><circle cx="788" cy="330" r="6"/><circle cx="788" cy="360" r="6"/>
+  </g>
+  <text x="780" y="445" font-size="11" fill="#555">Bare 4-pin sensor (not a module)? Add a</text>
+  <text x="780" y="459" font-size="11" fill="#555">10 kΩ resistor between DATA and VCC.</text>
+
+  <!-- ============ Legend ============ -->
+  <g font-size="12" fill="#111">
+    <text x="40" y="652" font-size="13" font-weight="bold">Connections</text>
+    <line x1="40" y1="672" x2="76" y2="672" stroke="#d6336c" stroke-width="4"/><text x="86" y="676">3V3 → DHT11 VCC</text>
+    <line x1="40" y1="694" x2="76" y2="694" stroke="#e8590c" stroke-width="4"/><text x="86" y="698">5V → GPS VCC</text>
+    <line x1="40" y1="716" x2="76" y2="716" stroke="#ae3ec9" stroke-width="4"/><text x="86" y="720">D1 → HW-038 + (on only while measuring)</text>
+    <line x1="40" y1="738" x2="76" y2="738" stroke="#1c7ed6" stroke-width="4"/><text x="86" y="742">HW-038 S → A0</text>
+
+    <line x1="420" y1="672" x2="456" y2="672" stroke="#e0a800" stroke-width="4"/><text x="466" y="676">DHT11 DATA → D2</text>
+    <line x1="420" y1="694" x2="456" y2="694" stroke="#2b8a3e" stroke-width="4"/><text x="466" y="698">GPS TX → D7 (ESP receives)</text>
+    <line x1="420" y1="716" x2="456" y2="716" stroke="#0c8599" stroke-width="4" stroke-dasharray="10 7"/><text x="466" y="720">D6 → GPS RX (optional)</text>
+    <use href="#gnd" x="438" y="730"/><text x="466" y="742">GND of every module → G</text>
+
+    <text x="720" y="676" fill="#555">Avoid D3, D4, D8 for sensors:</text>
+    <text x="720" y="692" fill="#555">they decide how the board boots.</text>
+    <text x="720" y="716" fill="#555">A0 reads 0–3.2 V: power the</text>
+    <text x="720" y="732" fill="#555">HW-038 from 3.3 V (D1), not 5 V.</text>
+  </g>
+</svg>

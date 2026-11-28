@@ -1,0 +1,169 @@
+# Cassini — peat fire early warning
+
+Low-cost ground nodes measure the water level in the peat and the air above it; satellite fire hotspots (VIIRS) add context. A dashboard shows, per peatland zone, whether there are signs that peat may be drying out or smouldering, and where a crew should check first.
+
+This repository is a hackathon demo: simple, no authentication, template data plus one real sensor node.
+
+```
+frontend/   web dashboard (React + Vite)          -> see frontend/README.md
+backend/    demo API (Python, FastAPI)            -> backend/main.py, backend/demo.py
+firmware/   ESP8266 node (Wemos D1 mini, Arduino) -> firmware/peat_node/
+docs/       wiring diagram                        -> docs/wiring.svg
+```
+
+## Run the demo (one command)
+
+Needs Python 3.9+ and Node.js 18+.
+
+```bash
+./start.sh
+```
+
+It installs what is missing, builds the dashboard and starts the backend, which serves both the dashboard and the API:
+
+- dashboard: http://localhost:8000
+- API docs (try every endpoint in the browser): http://localhost:8000/docs
+- from a phone or the ESP8266 on the same Wi-Fi: `http://<laptop IP>:8000` (the script prints it)
+
+Without the script:
+
+```bash
+python3 -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements.txt
+cd frontend && npm ci && npm run build && cd ..
+cd backend && .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+On Windows use `backend\.venv\Scripts\pip` and `backend\.venv\Scripts\uvicorn` instead.
+
+## What the demo shows
+
+Template data around a drained peatland near Baryshivka (Kyiv oblast): 4 zones, 6 simulated nodes and 1 real node.
+
+| Node | Zone | Behaviour |
+|---|---|---|
+| Node 01 (`node-01`) | North bog | **The real ESP8266.** "No data" until it sends its first reading |
+| Node 02, 04, 06 | North bog, Trubizh floodplain, Forest edge | normal readings |
+| Node 03 | Trubizh floodplain | **smouldering scenario**, see below |
+| Node 05 | Old peat quarry | peat is drying: water level below the threshold ("Elevated attention") |
+| Node 07 | Forest edge | stopped sending 25 min ago ("No data from device") |
+
+**Smouldering scenario (Node 03)** starts when the backend starts and repeats every 8 minutes:
+
+1. 0–1 min: no signs;
+2. 1–3 min: the water level falls below the dryness threshold → *Elevated attention*;
+3. 3–7 min: air temperature rises, humidity drops, and from minute 4 a VIIRS hotspot appears ~600 m away → *Possible peat burning (needs checking)*;
+4. 7–8 min: back to normal.
+
+Restart it right before a pitch so the timing is predictable:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/demo/restart
+```
+
+**Suggested 3-minute pitch flow:** open the map (zones, statuses) → click *Trubizh floodplain* → *Details* on Node 03 → charts show the water level dropping → wait for the zone to turn *Possible peat burning* and show the hotspot × on the map → *Alerts* page → plug in the real node and show *North bog* receiving live readings.
+
+## Assessment rules (demo thresholds, not calibrated)
+
+A node's status comes from four signals on its latest reading:
+
+| Signal | Fires when |
+|---|---|
+| `C_DRY` | water level < 35 % |
+| `I_HEAT` | air temperature > 35 °C |
+| `I_LOW_HUMIDITY` | air humidity < 30 % |
+| `I_HOTSPOT` | a satellite hotspot within 1 km in the last 24 h |
+
+- **offline**: no reading for 10 minutes;
+- **suspect**: heat together with dryness or a hotspot, or a hotspot together with low water;
+- **watch**: any other signal;
+- **ok**: no signal.
+
+A zone takes the most serious status among its reporting nodes; it is "no data" only when none of them report. Alerts are the periods in the last 24 h when a node was *watch* or *suspect*.
+
+Thresholds live at the top of `backend/demo.py`. Air temperature is measured above the ground, not in the peat; a satellite that sees nothing does not prove there is no fire.
+
+## API
+
+Base: `/api/v1`. No authentication.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/assessments/geojson` | nodes with status + satellite hotspots (GeoJSON) |
+| GET | `/zones` | zones with status, area, nodes (GeoJSON polygons) |
+| GET | `/devices` | node list |
+| GET | `/devices/{id}/assessment` | status, reasons, signals |
+| GET | `/devices/{id}/latest` | latest reading |
+| GET | `/devices/{id}/readings?from=&to=&limit=360` | history, thinned to `limit` points |
+| GET | `/devices/{id}/satellite` | hotspots within 5 km, coverage |
+| GET | `/alerts?state=all\|open` | alerts |
+| POST | `/readings` | **a node sends a reading** (see below) |
+| POST | `/demo/restart` | restart the Node 03 scenario |
+
+Data lives in memory: restarting the backend clears the real node's readings. Simulated readings are computed from the time of day, so history is always there.
+
+Reading sent by a node:
+
+```json
+{"device_id": "node-01", "name": "Node 01", "air_temp_c": 22.8, "air_humidity_pct": 51,
+ "water_raw": 420, "water_level_pct": 58.8, "lat": 50.389, "lon": 31.295, "gps_fix": true}
+```
+
+All fields except `device_id` are optional. Without `water_level_pct`, the backend computes it from `water_raw`. A new `device_id` is registered automatically. To test without hardware:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/readings -H 'Content-Type: application/json' \
+  -d '{"device_id":"node-01","air_temp_c":22.8,"air_humidity_pct":51,"water_raw":420}'
+```
+
+By default the real node stays at its demo position in *North bog* even when it has a GPS fix (its coordinates are still shown on its page). Start the backend with `USE_GPS_POSITION=1` to place it at its GPS position instead.
+
+## Hardware
+
+| Part | Notes |
+|---|---|
+| Wemos D1 mini (ESP8266) | powered over USB (power bank in the field) |
+| DHT11 | air temperature and humidity; a 3-pin module has the pull-up resistor built in |
+| GPS NEO-6M module (e.g. GY-NEO6MV2) | 9600 baud; first fix outdoors takes 1–5 min |
+| HW-038 water level sensor | analog; put the probe strip in a perforated tube in the peat |
+
+![Wiring](docs/wiring.svg)
+
+| Module pin | Wemos D1 mini pin |
+|---|---|
+| DHT11 VCC | 3V3 |
+| DHT11 DATA | D2 (GPIO4) |
+| DHT11 GND | G |
+| GPS VCC | 5V |
+| GPS TX | D7 (GPIO13), the ESP receives here |
+| GPS RX | D6 (GPIO12), optional: the firmware only reads from the GPS |
+| GPS GND | G |
+| HW-038 + | D1 (GPIO5): the firmware powers the sensor only while measuring, so it corrodes much slower |
+| HW-038 S | A0 |
+| HW-038 − | G |
+
+- **D3, D4, D8** are not used because they decide how the ESP8266 boots.
+- **A0** on the D1 mini accepts 0–3.2 V, which is why the HW-038 runs from 3.3 V (D1) rather than 5 V.
+
+## Firmware
+
+1. Install the Arduino IDE.
+2. Add the ESP8266 boards: *Settings → Additional boards manager URLs* → `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then open *Boards Manager* and install **esp8266**.
+3. Install the libraries from *Library Manager*: **DHT sensor library** (Adafruit, it also installs *Adafruit Unified Sensor*) and **TinyGPSPlus**.
+4. Copy `firmware/peat_node/config.example.h` to `firmware/peat_node/config.h`. Fill in the Wi-Fi name and password, and set `SERVER_HOST` to the laptop's IP (`./start.sh` prints it). The laptop and the node must be on the same Wi-Fi. `config.h` is git-ignored.
+5. Open `firmware/peat_node/peat_node.ino`, select the board **LOLIN(WEMOS) D1 R2 & mini** and the port, then upload.
+6. Open the Serial Monitor at 115200 baud. Every 30 s it prints the readings and the server's answer, and the blue LED blinks after each reading is accepted.
+
+**HW-038 calibration:** the Serial Monitor prints `water raw=`. Note the value with the probe dry and fully in water, and put both into `WATER_RAW_DRY` / `WATER_RAW_WET` in `config.h`.
+
+With `arduino-cli`:
+
+```bash
+arduino-cli compile --fqbn esp8266:esp8266:d1_mini firmware/peat_node
+arduino-cli upload  --fqbn esp8266:esp8266:d1_mini -p /dev/cu.usbserial-XXXX firmware/peat_node
+```
+
+## Data sources and limitations
+
+- Satellite hotspots in this demo are template data in the shape of NASA FIRMS VIIRS records; the backend is ready to be connected to the real FIRMS API.
+- Maps: © OpenStreetMap contributors.
+- Thresholds are uncalibrated demo values; statuses are indications of risk, not confirmation of fire.

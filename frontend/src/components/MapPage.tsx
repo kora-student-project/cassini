@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
-  API_BASE_URL,
+  apiOrigin,
   api,
   isDevice,
   type DeviceProps,
@@ -15,7 +15,6 @@ import {
 import { usePoll } from '../usePoll';
 import { formatAge, formatConfidence } from '../format';
 import { useT, type Strings } from '../i18n';
-import { previewZones } from '../zonesPreview';
 import { Fetched } from './Fetched';
 import { STATUS_ORDER, StatusTag, markerSize, markerSvg, statusLabel } from './StatusMarker';
 
@@ -242,14 +241,12 @@ export function MapPage() {
       devices: deviceFeatures.map((f) => f.properties),
     };
   }, [q.data]);
-  // Real zones from the backend when it has them; otherwise the beta placeholder zones.
-  const preview = zq.data == null;
   const zones = useMemo(
     () =>
-      (zq.data ?? previewZones(deviceFeatures)).features
+      (zq.data?.features ?? [])
         .slice()
         .sort((a, b) => zoneRank(a.properties.status) - zoneRank(b.properties.status) || a.properties.name.localeCompare(b.properties.name)),
-    [zq.data, deviceFeatures],
+    [zq.data],
   );
 
   // Placeholder zones carry no confidence; hide the column instead of repeating "—".
@@ -272,14 +269,8 @@ export function MapPage() {
         <LeafletMap devices={deviceFeatures} hotspots={hotspots} zones={zones} selectedId={selectedId} focus={focus} onSelect={fromMap} />
       </div>
       <div className="side">
-        {preview && q.data && (
-          <section className="beta">
-            <h2>{t.zones.betaTitle}</h2>
-            <p className="small">{t.zones.betaText}</p>
-          </section>
-        )}
         {q.data && <Summary zones={zones} />}
-        <Fetched q={q} hint={t.checkServer(API_BASE_URL)}>
+        <Fetched q={q} hint={t.checkServer(apiOrigin())}>
           {() =>
             zones.length === 0 ? (
               <p>{t.zones.none}</p>

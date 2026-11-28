@@ -1,0 +1,13 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+*.tsbuildinfo
+# Firmware secrets (Wi-Fi password)
+firmware/**/config.h
+# OS
+.DS_Store

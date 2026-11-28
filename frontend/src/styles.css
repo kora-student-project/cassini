@@ -101,8 +101,6 @@ tr.is-open td:first-child { font-weight: bold; }
 tr.is-selected td { border-bottom: 0; }
 .row-details td { padding: 0 0 var(--s3); font-weight: normal; }
 .row-details ul { margin: 0 0 var(--s2); }
-.beta { margin-bottom: var(--s4); }
-.beta p:last-child { margin: 0; }
 .zone-devices { list-style: none; padding: 0; margin: 0 0 var(--s3); }
 .zone-devices li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1) var(--s3); margin: 0; padding: var(--s2) 0; }
 .zone-devices li + li { border-top: 1px solid var(--grey); }
@@ -196,7 +194,8 @@ tr.is-selected td { border-bottom: 0; }
 }
 .zone-name {
   position: absolute;
-  transform: translate(-50%, -50%);
+  /* Sits a little above the zone centre so it does not cover a device marker there. */
+  transform: translate(-50%, calc(-50% - 18px));
   white-space: nowrap;
   font-size: 14px;
   font-weight: bold;
@@ -265,6 +264,9 @@ tr.is-selected td { border-bottom: 0; }
 .leaflet-grab { cursor: grab; }
 .leaflet-dragging .leaflet-grab { cursor: move; }
 .leaflet-marker-icon { display: block; cursor: pointer; }
+/* Leaflet scales vector layers (zones) from the top-left corner while the map zooms or flies.
+   Without this rule they scale around their centre and slide off the map until the move ends. */
+.leaflet-zoom-animated { transform-origin: 0 0; }
 .leaflet-pane > svg path { pointer-events: none; }
 .leaflet-pane > svg path.leaflet-interactive { pointer-events: auto; cursor: pointer; }
 .leaflet-marker-icon.leaflet-non-interactive { cursor: inherit; }

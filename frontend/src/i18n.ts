@@ -38,9 +38,6 @@ const en = {
     ha: (n: number) => `${n.toLocaleString('en')} ha`,
     count: (n: number) => (n === 1 ? '1 device' : `${n} devices`),
     none: 'No zones to show.',
-    betaTitle: 'Beta: zone preview',
-    betaText:
-      'The backend does not provide zones yet. These outlines are placeholders drawn around the devices, and each zone shows the highest-priority status among its devices.',
     devicesIn: 'Devices in this zone',
     noDevicesIn: 'No devices in this zone.',
     details: 'Details',

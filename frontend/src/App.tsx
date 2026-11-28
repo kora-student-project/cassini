@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { API_BASE_URL } from './api';
+import { apiOrigin } from './api';
 import { formatTime } from './format';
 import { useT } from './i18n';
 import { MapPage } from './components/MapPage';
@@ -49,7 +49,7 @@ export function App() {
           <span>
             {t.updated}: {formatTime(updated)}
           </span>
-          <span className="mono">{API_BASE_URL}</span>
+          <span className="mono">{apiOrigin()}</span>
         </div>
       </header>
       <main className={page === 'map' ? 'full' : undefined}>

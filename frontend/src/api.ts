@@ -1,6 +1,9 @@
 // All backend access lives here, so an auth header can be added in one place later.
 
-export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:8000';
+// Empty = same origin: the backend serves this UI, and in development Vite forwards /api to it.
+export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+/** Where the API lives, for display. */
+export const apiOrigin = (): string => API_BASE_URL || window.location.origin;
 
 export type Status = 'ok' | 'watch' | 'suspect' | 'offline';
 
@@ -34,7 +37,7 @@ export interface FeatureCollection {
 }
 
 /**
- * Planned backend shape for GET /api/v1/zones (not implemented on the backend yet):
+ * GET /api/v1/zones:
  * a FeatureCollection of Polygon features, one per monitored peatland zone.
  */
 export interface ZoneProps {
@@ -170,12 +173,7 @@ export const api = {
       Array.isArray(r) ? r : r.readings ?? [],
     ),
   satellite: (d: string) => get<Satellite>(`/devices/${id(d)}/satellite`),
-  /** Resolves to null while the backend has no zones endpoint (HTTP 404), so the UI can show its preview. */
-  zones: () =>
-    get<ZoneCollection>('/zones').catch((e) => {
-      if (e instanceof HttpError && e.status === 404) return null;
-      throw e;
-    }),
+  zones: () => get<ZoneCollection>('/zones'),
   alerts: () => get<Alert[] | { alerts: Alert[] }>('/alerts?state=all').then((r) => (Array.isArray(r) ? r : r.alerts ?? [])),
 };
 
