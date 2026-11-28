@@ -23,16 +23,20 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number, key: string): Polle
       cache.set(key, value);
       setState(value);
     };
-    const run = () =>
+    const run = () => {
+      if (document.hidden) return; // no polling from a background tab; it refreshes when shown again
       fn().then(
         (data) => update(() => ({ data, error: null, updatedAt: new Date() })),
         (error: Error) => update((s) => ({ ...s, error })),
       );
+    };
     run();
     const t = setInterval(run, ms);
+    document.addEventListener('visibilitychange', run);
     return () => {
       alive = false;
       clearInterval(t);
+      document.removeEventListener('visibilitychange', run);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, ms]);

@@ -165,7 +165,10 @@ class ReadingIn(BaseModel):
 
 @app.post("/api/v1/readings", status_code=201)
 def post_reading(body: ReadingIn) -> dict:
-    d = demo.ingest(body.model_dump())
+    try:
+        d = demo.ingest(body.model_dump())
+    except demo.TooManyDevices:
+        raise HTTPException(status_code=409, detail=f"Device limit reached ({demo.MAX_DEVICES}); set MAX_DEVICES to allow more")
     a = demo.assess(d)
     return {"ok": True, "device_id": d.device_id, "status": a["status"], "reasons": a["reasons"]}
 

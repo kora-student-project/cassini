@@ -65,6 +65,7 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
   const fitted = useRef(false);
   const bounds = useRef<L.LatLngBounds | null>(null);
   const userMoved = useRef(false);
+  const drawn = useRef('');
 
   useEffect(() => {
     const m = L.map(el.current!, {
@@ -104,6 +105,15 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
     const m = map.current;
     const g = layer.current;
     if (!m || !g) return;
+    // Redraw only when something on the map changed: a rebuild every poll drops keyboard focus.
+    const sig = JSON.stringify([
+      selectedId,
+      devices.map((f) => [f.properties.device_id, f.properties.status, f.properties.name, f.properties.is_simulated, f.geometry?.coordinates]),
+      hotspots.map((f) => f.geometry?.coordinates),
+      zones.map((z) => [z.properties.zone_id, z.properties.status, z.properties.name, z.geometry.coordinates]),
+    ]);
+    if (sig === drawn.current) return;
+    drawn.current = sig;
     g.clearLayers();
     const all: L.LatLngTuple[] = [];
 

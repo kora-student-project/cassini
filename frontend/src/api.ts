@@ -11,7 +11,6 @@ export interface DeviceProps {
   device_id: string;
   name?: string;
   status: Status;
-  status_label_uk?: string;
   confidence?: number | string | null;
   reasons?: string[];
   age_seconds?: number | null;
@@ -74,7 +73,6 @@ export interface Assessment {
   name?: string;
   is_simulated?: boolean;
   status: Status;
-  status_label_uk?: string;
   confidence?: number | string | null;
   reasons?: string[];
   signals?: Record<string, Omit<Signal, 'id'>> | Signal[];
@@ -131,7 +129,6 @@ export interface Alert {
   device_id?: string;
   device_name?: string;
   level?: string;
-  level_label_uk?: string;
   opened_at?: string | null;
   closed_at?: string | null;
   acknowledged?: boolean | null;

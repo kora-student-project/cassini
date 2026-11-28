@@ -45,6 +45,9 @@ def restart_scenario() -> None:
 WATER_RAW_DRY = int(os.getenv("WATER_RAW_DRY", "20"))
 WATER_RAW_WET = int(os.getenv("WATER_RAW_WET", "700"))
 
+# New devices a node may register by posting (protects the demo on shared Wi-Fi).
+MAX_DEVICES = int(os.getenv("MAX_DEVICES", "20"))
+
 # Show real devices at their GPS position when they have a fix (default: keep them at the
 # configured position inside their demo zone, so the demo map stays tidy).
 USE_GPS_POSITION = os.getenv("USE_GPS_POSITION", "0") == "1"
@@ -217,18 +220,25 @@ def water_pct_from_raw(raw: Optional[float]) -> Optional[float]:
     return round(max(0.0, min(100.0, pct)), 1)
 
 
+class TooManyDevices(Exception):
+    pass
+
+
 def ingest(payload: dict) -> Device:
     """Store a reading posted by a real device. Unknown devices are registered on the fly."""
     did = payload["device_id"]
+    # A position counts only with both coordinates; a half fix would break every map request.
+    has_fix = bool(payload.get("gps_fix")) and payload.get("lat") is not None and payload.get("lon") is not None
     d = DEVICES.get(did)
     if d is None:
+        if len(DEVICES) >= MAX_DEVICES:
+            raise TooManyDevices(did)
         # New real device: place it at its GPS fix, otherwise in the North bog zone.
-        has_fix = payload.get("gps_fix") and payload.get("lat") is not None and payload.get("lon") is not None
         d = Device(did, payload.get("name") or did, payload["lat"] if has_fix else 50.3880, payload["lon"] if has_fix else 31.2900, is_simulated=False)
         DEVICES[did] = d
     if payload.get("name"):
         d.name = payload["name"]
-    if USE_GPS_POSITION and payload.get("gps_fix") and payload.get("lat") is not None:
+    if USE_GPS_POSITION and has_fix:
         d.lat, d.lon = payload["lat"], payload["lon"]
     water = payload.get("water_level_pct")
     if water is None:
@@ -240,9 +250,9 @@ def ingest(payload: dict) -> Device:
             "air_humidity_pct": payload.get("air_humidity_pct"),
             "water_level_pct": water,
             "water_raw": payload.get("water_raw"),
-            "lat": payload.get("lat") if payload.get("gps_fix") else d.lat,
-            "lon": payload.get("lon") if payload.get("gps_fix") else d.lon,
-            "gps_fix": bool(payload.get("gps_fix")),
+            "lat": payload["lat"] if has_fix else d.lat,
+            "lon": payload["lon"] if has_fix else d.lon,
+            "gps_fix": has_fix,
             "battery_v": payload.get("battery_v"),
         }
     )
