@@ -67,7 +67,16 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
   const userMoved = useRef(false);
 
   useEffect(() => {
-    const m = L.map(el.current!, { zoomControl: false, zoomAnimation: false, fadeAnimation: false, markerZoomAnimation: false, boxZoom: false });
+    const m = L.map(el.current!, {
+      zoomControl: false,
+      zoomAnimation: false,
+      fadeAnimation: false,
+      markerZoomAnimation: false,
+      boxZoom: false,
+      // Draw zones one full screen beyond each edge (Leaflet's default is 10 %), so they are
+      // not cut off while the map is dragged or zoomed before it redraws at the end of the move.
+      renderer: L.svg({ padding: 1 }),
+    });
     m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
