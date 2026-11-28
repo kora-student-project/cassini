@@ -202,6 +202,7 @@ From a terminal: `pio run -t upload` and `pio device monitor` inside `firmware/`
 
 ## Data sources and limitations
 
-- Satellite hotspots in this demo are template data in the shape of NASA FIRMS VIIRS records; the backend is ready to be connected to the real FIRMS API.
+- Satellite hotspots come from NASA FIRMS (VIIRS active fires) when `FIRMS_MAP_KEY` is set, and from template data without it.
+- The European EFFIS system (Copernicus/JRC) uses the same NASA detections and filters out agricultural fires. This demo does not use the EFFIS API: its access needs a separate request, and its terms are not clear.
 - Maps: © OpenStreetMap contributors.
 - Thresholds are uncalibrated demo values; statuses are indications of risk, not confirmation of fire.
