@@ -14,7 +14,7 @@ fi
 IP=$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true)
 echo
 echo "Dashboard:            http://localhost:8000"
-[ -n "${IP:-}" ] && echo "Phone / ESP8266 (same Wi-Fi): http://$IP:8000   <- put $IP into firmware/peat_node/config.h"
+[ -n "${IP:-}" ] && echo "Phone / ESP8266 (same Wi-Fi): http://$IP:8000   <- put $IP into firmware/include/config.h"
 echo "API docs:             http://localhost:8000/docs"
 echo
 cd backend && exec .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000

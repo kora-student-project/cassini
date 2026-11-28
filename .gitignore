@@ -7,7 +7,9 @@ frontend/node_modules/
 frontend/dist/
 frontend/.env
 *.tsbuildinfo
-# Firmware secrets (Wi-Fi password)
+# Firmware: secrets (Wi-Fi password) and PlatformIO build output
 firmware/**/config.h
+firmware/.pio/
+firmware/.vscode/
 # OS
 .DS_Store

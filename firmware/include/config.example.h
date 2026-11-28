@@ -1,4 +1,4 @@
-// Copy this file to config.h and fill in your values (config.h is git-ignored).
+// Copy this file to include/config.h and fill in your values (config.h is git-ignored).
 #pragma once
 
 // Wi-Fi the node joins. The laptop running the backend must be on the same network.

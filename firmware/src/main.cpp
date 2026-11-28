@@ -12,16 +12,17 @@
     GPS     VCC -> 5V    GND -> G   TX   -> D7 (GPIO13, our RX)   RX -> D6 (GPIO12, optional)
     HW-038  +   -> D1 (GPIO5, powered only while measuring)   -   -> G   S -> A0
 
-  Libraries (Arduino Library Manager): "DHT sensor library" (Adafruit) + "Adafruit Unified Sensor",
-  "TinyGPSPlus". Board: "LOLIN(WEMOS) D1 R2 & mini" from the ESP8266 core.
+  PlatformIO project: board d1_mini; libraries are listed in platformio.ini and installed automatically.
 */
+#include <Arduino.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266HTTPClient.h>
 #include <SoftwareSerial.h>
 #include <TinyGPSPlus.h>
 #include <DHT.h>
 
-// Your Wi-Fi, server address and calibration. Create it once: copy config.example.h to config.h.
+// Your Wi-Fi, server address and calibration. Create it once: copy include/config.example.h
+// to include/config.h (git-ignored, so the Wi-Fi password never goes to the repository).
 #include "config.h"
 
 // ---- Pins ----

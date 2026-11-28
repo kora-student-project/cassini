@@ -7,7 +7,7 @@ This repository is a hackathon demo: simple, no authentication, template data pl
 ```
 frontend/   web dashboard (React + Vite)          -> see frontend/README.md
 backend/    demo API (Python, FastAPI)            -> backend/main.py, backend/demo.py
-firmware/   ESP8266 node (Wemos D1 mini, Arduino) -> firmware/peat_node/
+firmware/   ESP8266 node (Wemos D1 mini, PlatformIO) -> firmware/src/main.cpp
 docs/       wiring diagram                        -> docs/wiring.svg
 ```
 
@@ -144,23 +144,25 @@ By default the real node stays at its demo position in *North bog* even when it 
 - **D3, D4, D8** are not used because they decide how the ESP8266 boots.
 - **A0** on the D1 mini accepts 0–3.2 V, which is why the HW-038 runs from 3.3 V (D1) rather than 5 V.
 
-## Firmware
+## Firmware (PlatformIO)
 
-1. Install the Arduino IDE.
-2. Add the ESP8266 boards: *Settings → Additional boards manager URLs* → `https://arduino.esp8266.com/stable/package_esp8266com_index.json`. Then open *Boards Manager* and install **esp8266**.
-3. Install the libraries from *Library Manager*: **DHT sensor library** (Adafruit, it also installs *Adafruit Unified Sensor*) and **TinyGPSPlus**.
-4. Copy `firmware/peat_node/config.example.h` to `firmware/peat_node/config.h`. Fill in the Wi-Fi name and password, and set `SERVER_HOST` to the laptop's IP (`./start.sh` prints it). The laptop and the node must be on the same Wi-Fi. `config.h` is git-ignored.
-5. Open `firmware/peat_node/peat_node.ino`, select the board **LOLIN(WEMOS) D1 R2 & mini** and the port, then upload.
-6. Open the Serial Monitor at 115200 baud. Every 30 s it prints the readings and the server's answer, and the blue LED blinks after each reading is accepted.
-
-**HW-038 calibration:** the Serial Monitor prints `water raw=`. Note the value with the probe dry and fully in water, and put both into `WATER_RAW_DRY` / `WATER_RAW_WET` in `config.h`.
-
-With `arduino-cli`:
-
-```bash
-arduino-cli compile --fqbn esp8266:esp8266:d1_mini firmware/peat_node
-arduino-cli upload  --fqbn esp8266:esp8266:d1_mini -p /dev/cu.usbserial-XXXX firmware/peat_node
 ```
+firmware/
+  platformio.ini            board d1_mini, libraries (installed automatically)
+  src/main.cpp              the firmware
+  include/config.example.h  settings template
+  include/config.h          your settings (create it; git-ignored)
+```
+
+1. Install VS Code and the **PlatformIO IDE** extension.
+2. *PlatformIO → Open Project* → select the `firmware` folder (the one with `platformio.ini`).
+3. Copy `include/config.example.h` to `include/config.h`. Fill in the Wi-Fi name and password, and set `SERVER_HOST` to the laptop's IP (`./start.sh` prints it). The laptop and the node must be on the same Wi-Fi.
+4. Connect the D1 mini over USB and click **Upload** (→ in the bottom bar), then **Monitor** (plug icon), which runs at 115200 baud.
+5. Every 30 s the monitor prints the readings and the server's answer; the blue LED blinks after each reading is accepted.
+
+From a terminal: `pio run -t upload` and `pio device monitor` inside `firmware/`.
+
+**HW-038 calibration:** the monitor prints `water raw=`. Note the value with the probe dry and fully in water, and put both into `WATER_RAW_DRY` / `WATER_RAW_WET` in `include/config.h`.
 
 ## Data sources and limitations
 
