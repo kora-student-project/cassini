@@ -1,6 +1,8 @@
 """Checks for the demo status rules. Run: .venv/bin/python -m unittest -v"""
+import io
 import unittest
 from datetime import timedelta
+from unittest import mock
 
 import demo
 
@@ -56,6 +58,58 @@ class StatusRules(unittest.TestCase):
         self.assertEqual(demo.water_pct_from_raw(demo.WATER_RAW_DRY), 0.0)
         self.assertEqual(demo.water_pct_from_raw(demo.WATER_RAW_WET + 100), 100.0)
         self.assertIsNone(demo.water_pct_from_raw(None))
+
+
+SAMPLE_FIRMS = """latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight
+50.3930,31.3400,330.1,0.5,0.5,2026-11-28,1355,N,VIIRS,h,2.0NRT,290.2,6.1,D
+50.3800,31.3000,310.0,0.5,0.5,2026-11-28,0830,N,VIIRS,l,2.0NRT,285.0,,D
+bad,row,,,,,,,,,,,,
+"""
+
+
+class Firms(unittest.TestCase):
+    def setUp(self):
+        self.key, self.cache = demo.FIRMS_MAP_KEY, dict(demo._firms_cache)
+        demo.FIRMS_MAP_KEY = ""
+        demo._firms_cache.update(at=float("-inf"), rows=[])
+
+    def tearDown(self):
+        demo.FIRMS_MAP_KEY = self.key
+        demo._firms_cache.update(self.cache)
+
+    def test_parse_skips_bad_rows_and_maps_confidence(self):
+        rows = demo.parse_firms_csv(SAMPLE_FIRMS)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["confidence"], "high")
+        self.assertEqual(rows[0]["frp_mw"], 6.1)
+        self.assertEqual(rows[0]["acquired_at"].isoformat(), "2026-11-28T13:55:00+00:00")
+        self.assertIsNone(rows[1]["frp_mw"])
+        self.assertEqual(rows[1]["acquired_at"].isoformat(), "2026-11-28T08:30:00+00:00")
+
+    def test_without_key_template_hotspots_are_used(self):
+        self.assertEqual(demo.fetch_firms(), [])
+        self.assertTrue(demo.hotspots())  # the template scenario still has its hotspot
+
+    def test_with_key_uses_firms_rows(self):
+        demo.FIRMS_MAP_KEY = "test-key"
+        with mock.patch.object(demo.urllib.request, "urlopen", return_value=io.BytesIO(SAMPLE_FIRMS.encode()).__enter__()) as opener:
+            rows = demo.hotspots(demo.parse_firms_csv(SAMPLE_FIRMS)[0]["acquired_at"] + timedelta(minutes=5))
+        self.assertEqual(len(rows), 2)
+        self.assertIn("test-key", opener.call_args[0][0])  # key goes in the URL only
+
+    def test_failed_request_does_not_raise_and_keeps_last_data(self):
+        demo.FIRMS_MAP_KEY = "test-key"
+        demo._firms_cache.update(at=float("-inf"), rows=demo.parse_firms_csv(SAMPLE_FIRMS))
+        with mock.patch.object(demo.urllib.request, "urlopen", side_effect=OSError("offline")):
+            rows = demo.fetch_firms()
+        self.assertEqual(len(rows), 2)  # last good rows, no exception
+
+    def test_cache_avoids_a_second_request(self):
+        demo.FIRMS_MAP_KEY = "test-key"
+        with mock.patch.object(demo.urllib.request, "urlopen", return_value=io.BytesIO(SAMPLE_FIRMS.encode()).__enter__()) as opener:
+            demo.fetch_firms()
+            demo.fetch_firms()
+        self.assertEqual(opener.call_count, 1)
 
 
 if __name__ == "__main__":

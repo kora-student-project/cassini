@@ -11,12 +11,19 @@ Thresholds are demo values, not calibrated.
 """
 from __future__ import annotations
 
+import csv
+import io
+import logging
 import math
 import os
+import time
+import urllib.request
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Deque, Dict, List, Optional, Tuple
+
+log = logging.getLogger("demo")
 
 # ---------------------------------------------------------------------------
 # Demo thresholds (uncalibrated)
@@ -274,7 +281,76 @@ def distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 VIIRS_LIMITATIONS = "About 375 m resolution; clouds and smoke hide fire; smouldering underground fire is usually not visible."
 
 
+# Real satellite data: NASA FIRMS (VIIRS active fires). Free MAP_KEY from the FIRMS website.
+# Without a key the template hotspots below are used, so the demo always runs.
+FIRMS_MAP_KEY = os.getenv("FIRMS_MAP_KEY", "").strip()
+FIRMS_SOURCE = os.getenv("FIRMS_SOURCE", "VIIRS_SNPP_NRT")
+FIRMS_CACHE_S = int(os.getenv("FIRMS_CACHE_S", "900"))  # FIRMS updates a few times a day; 15 min is plenty
+FIRMS_TIMEOUT_S = 10
+FIRMS_CONFIDENCE = {"l": "low", "n": "nominal", "h": "high"}
+_firms_cache: dict = {"at": float("-inf"), "rows": []}
+
+
+def zones_bbox(pad_deg: float = 0.1) -> Tuple[float, float, float, float]:
+    """West, south, east, north around all zones, for the FIRMS area query."""
+    lons = [p[0] for z in ZONES for p in z["ring"]]
+    lats = [p[1] for z in ZONES for p in z["ring"]]
+    return min(lons) - pad_deg, min(lats) - pad_deg, max(lons) + pad_deg, max(lats) + pad_deg
+
+
+def parse_firms_csv(text: str) -> List[dict]:
+    """FIRMS CSV rows -> hotspot dicts. Rows with missing or bad fields are skipped."""
+    rows = []
+    for r in csv.DictReader(io.StringIO(text)):
+        try:
+            acquired = datetime.strptime(f"{r['acq_date']} {int(r['acq_time']):04d}", "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
+            frp = r.get("frp")
+            rows.append(
+                {
+                    "lat": float(r["latitude"]),
+                    "lon": float(r["longitude"]),
+                    "acquired_at": acquired,
+                    "source": "VIIRS (NASA FIRMS)",
+                    "confidence": FIRMS_CONFIDENCE.get((r.get("confidence") or "").strip().lower(), "nominal"),
+                    "frp_mw": float(frp) if frp else None,
+                }
+            )
+        except (KeyError, ValueError, TypeError):
+            continue
+    return rows
+
+
+def fetch_firms() -> List[dict]:
+    """Hotspots for the zones from FIRMS, cached. Never raises: on error it keeps the last good rows."""
+    if not FIRMS_MAP_KEY:
+        return []
+    if time.time() - _firms_cache["at"] < FIRMS_CACHE_S:
+        return _firms_cache["rows"]
+    west, south, east, north = zones_bbox()
+    # The key is in the URL: never log the URL itself.
+    url = (
+        f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{FIRMS_MAP_KEY}/{FIRMS_SOURCE}/"
+        f"{west:.3f},{south:.3f},{east:.3f},{north:.3f}/2"
+    )
+    try:
+        with urllib.request.urlopen(url, timeout=FIRMS_TIMEOUT_S) as resp:
+            rows = parse_firms_csv(resp.read().decode("utf-8", "replace"))
+    except Exception as exc:  # network, bad key, FIRMS outage: show what we had
+        log.warning("FIRMS request failed (%s); using the last good data", type(exc).__name__)
+        rows = _firms_cache["rows"]
+    _firms_cache.update(at=time.time(), rows=rows)
+    return rows
+
+
 def hotspots(t: Optional[datetime] = None) -> List[dict]:
+    """Real FIRMS hotspots when a key is set (last 72 h); otherwise the template hotspots."""
+    t = t or now_utc()
+    if FIRMS_MAP_KEY:
+        return [h for h in fetch_firms() if (t - h["acquired_at"]).total_seconds() <= 72 * 3600]
+    return _template_hotspots(t)
+
+
+def _template_hotspots(t: datetime) -> List[dict]:
     """A distant old hotspot, plus one ~600 m from sim-03 from 1 min into its suspect phase."""
     t = t or now_utc()
     out = [

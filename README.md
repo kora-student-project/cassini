@@ -75,6 +75,29 @@ curl -X POST http://localhost:8000/api/v1/demo/restart
 
 **Suggested 3-minute pitch flow:** open the map (zones, statuses) → click *Trubizh floodplain* → *Details* on Node 03 → charts show the water level dropping → wait for the zone to turn *Possible peat burning* and show the hotspot × on the map → *Alerts* page → plug in the real node and show *North bog* receiving live readings.
 
+## Real satellite data (NASA FIRMS)
+
+Without a key the demo uses template hotspots. With a key, satellite hotspots come from NASA FIRMS (VIIRS active fires) for the area around the zones.
+
+1. Get a free MAP_KEY on the FIRMS website (the MAP_KEY section). Keep it private: do not commit it.
+2. Start the backend with the key in the environment:
+
+   ```bash
+   FIRMS_MAP_KEY=your-key ./start.sh
+   ```
+
+What changes with a key:
+
+- hotspots are the real VIIRS detections from the last 72 hours; the scenario's template hotspot for Node 03 is no longer added, so Node 03 reaches "watch" but not "suspect" unless real heat appears;
+- results are cached for 15 minutes (`FIRMS_CACHE_S`); if FIRMS is unreachable, the last good data is kept and a warning is logged;
+- a key that FIRMS rejects shows as "no hotspots", not as an error page.
+
+Known limits:
+
+- VIIRS sees surface heat only; smouldering underground fire is usually invisible, and clouds hide fire.
+- "Last satellite pass" is still approximated from the VIIRS schedule (about 01:30 and 13:30 UTC), not measured.
+- For the pitch, decide before the demo whether to use the key (real data, quiet satellite most of the time) or go without it (scenario always reaches "suspect").
+
 ## Assessment rules (demo thresholds, not calibrated)
 
 A node's status comes from four signals on its latest reading:
