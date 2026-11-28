@@ -1,0 +1,131 @@
+// UI strings. English only for now; all interface text lives here.
+// Text that comes from the API (device names, reasons, alert descriptions, disclaimers) is shown as returned.
+import type { Status } from './api';
+
+const en = {
+  lang: 'en',
+  title: 'Peat fire monitoring',
+  nav: { map: 'Map', alerts: 'Alerts' },
+  updated: 'Updated',
+  loading: 'Loading…',
+  fetchFailed: 'Could not load data',
+  networkError: 'network error',
+  lastUpdate: 'Last successful update',
+  checkServer: (url: string) => `Check that the server is running at ${url}.`,
+  ago: { s: (n: number) => `${n} s ago`, min: (n: number) => `${n} min ago`, h: (n: number) => `${n} h ago` },
+  yes: 'yes',
+  no: 'no',
+  simulated: 'simulated',
+  status: {
+    suspect: 'Possible peat burning (needs checking)',
+    watch: 'Elevated attention',
+    ok: 'No signs detected',
+    offline: 'No data from device',
+  } as Record<Status, string>,
+  map: {
+    close: 'Close',
+    disclaimer:
+      'This indicates potential risk from limited data, not a confirmed fire. Absence of signs does not mean there is no fire.',
+  },
+  zones: {
+    summary: 'Zone status',
+    mapLabel: 'Map of zones and devices',
+    zone: 'Zone',
+    statusCol: 'Status',
+    devices: 'Devices',
+    area: 'Area',
+    confidence: 'Confidence',
+    ha: (n: number) => `${n.toLocaleString('en')} ha`,
+    count: (n: number) => (n === 1 ? '1 device' : `${n} devices`),
+    none: 'No zones to show.',
+    betaTitle: 'Beta: zone preview',
+    betaText:
+      'The backend does not provide zones yet. These outlines are placeholders drawn around the devices, and each zone shows the highest-priority status among its devices.',
+    devicesIn: 'Devices in this zone',
+    noDevicesIn: 'No devices in this zone.',
+    details: 'Details',
+    detailsFor: (name: string) => `Details for ${name}`,
+    showOnMap: 'Show the zone on the map and open its details',
+    status: {
+      suspect: 'Possible peat burning (needs checking)',
+      watch: 'Elevated attention',
+      ok: 'No signs detected',
+      offline: 'No data from devices',
+      empty: 'No devices in zone',
+    } as Record<Status | 'empty', string>,
+  },
+  device: {
+    notFound: 'Device not found',
+    notFoundText: (id: string) => `The server has no device with ID ${id}.`,
+    assessed: 'Assessed',
+    why: 'Why this assessment',
+    noReasons: 'No reasons given.',
+    signal: 'Signal',
+    description: 'Description',
+    fired: 'Triggered',
+    value: 'Value',
+    threshold: 'Threshold',
+    latest: 'Latest readings',
+    airTemp: 'Air temperature',
+    airHumidity: 'Air humidity',
+    waterLevel: 'Water level',
+    adc: 'ADC (raw value)',
+    battery: 'Battery, V',
+    position: 'Position',
+    gps: 'GPS',
+    configured: 'configured coordinates',
+    received: 'Received',
+    charts: 'Charts',
+    period: 'Period',
+    hours: (n: number) => `${n} h`,
+    noReadings: 'No readings in this period.',
+    minMax: (caption: string, min: string, max: string, unit: string) => `${caption}: min ${min}, max ${max} ${unit}`,
+    dryLine: (v: string, unit: string) => `Dashed line: C_DRY dryness threshold, ${v} ${unit}`,
+    satellite: 'Satellite data',
+    cached: 'Cached data, may be out of date.',
+    noHotspots: 'No satellite hotspots found nearby. This does not confirm that there is no fire.',
+    distance: 'Distance, m',
+    acquired: 'Acquired',
+    ageH: 'Age, h',
+    source: 'Source',
+    limitations: 'Limitations',
+    coverage: 'Coverage',
+    lastPass: 'Last pass',
+    freshness: 'Freshness',
+    cloud: 'Cloud cover',
+    noCoverage: 'No coverage data.',
+    freshnessLabels: { fresh: 'fresh', stale: 'stale', old: 'very stale' } as Record<string, string>,
+    signals: {
+      C_DRY: 'Water level below the peat dryness threshold',
+      C_DRYING: 'Water level steadily falling',
+      C_STALE: 'Device data is stale',
+      I_HEAT: 'Air temperature above threshold',
+      I_HEAT_RISE: 'Sharp rise in air temperature',
+      I_HUMIDITY_DROP: 'Sharp drop in air humidity',
+      I_LOW_HUMIDITY: 'Air humidity below threshold',
+      I_HOTSPOT: 'Satellite hotspot nearby',
+      S_HOTSPOT: 'Satellite hotspot nearby',
+    } as Record<string, string>,
+  },
+  alerts: {
+    title: 'Alerts',
+    open: (n: number, total: number) => `Open: ${n} of ${total}`,
+    none: 'The server returned no alerts.',
+    device: 'Device',
+    level: 'Level',
+    opened: 'Opened',
+    closed: 'Closed',
+    acknowledged: 'Acknowledged',
+    description: 'Description',
+  },
+};
+
+export type Strings = typeof en;
+
+const t: Strings = en;
+document.documentElement.lang = t.lang;
+document.title = t.title;
+
+/** UI strings (English). Kept in one place so another language can be added later. */
+export const strings = (): Strings => t;
+export const useT = (): Strings => t;
