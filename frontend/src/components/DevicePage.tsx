@@ -7,6 +7,7 @@ import { LineChart } from './LineChart';
 import { StatusTag } from './StatusMarker';
 import { useT } from '../i18n';
 import { CopyButton } from './CopyButton';
+import { SatelliteRisk } from './SatelliteRisk';
 
 const sig = (a: Assessment | null, id: string): Signal | undefined => signalList(a?.signals).find((s) => s.id === id);
 const limit = (s: Signal | undefined) => (typeof s?.threshold === 'number' ? s.threshold : null);
@@ -97,10 +98,13 @@ function Space({ s }: { s: Satellite }) {
     <>
       {s.stale_cache && <p className="strong">{t.device.cached}</p>}
       <p className="lead">
-        {near
-          ? t.device.hotspot(formatNum(near.distance_m, 0), formatAge(secondsSince(near.acquired_at) ?? (near.age_hours ?? NaN) * 3600), near.source || 'A satellite')
-          : t.device.noHotspot}
+        {s.firms_enabled === false
+          ? t.device.firmsOff
+          : near
+            ? t.device.hotspot(formatNum(near.distance_m, 0), formatAge(secondsSince(near.acquired_at) ?? (near.age_hours ?? NaN) * 3600), near.source || 'A satellite')
+            : t.device.noHotspot}
       </p>
+      {s.zone_risk && <SatelliteRisk s={s.zone_risk} />}
       <p className="small">{t.device.spaceCaveat}</p>
     </>
   );
@@ -115,6 +119,10 @@ function Technical({ a, l, s }: { a: Assessment | null; l: Latest | null; s: Sat
     rows.push([d.adc, formatNum(l.water_raw, 0)]);
     if (l.battery_v != null) rows.push([d.battery, formatNum(l.battery_v, 2)]);
     rows.push([d.position, l.lat == null || l.lon == null ? '—' : `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)} (${l.gps_fix ? d.gps : d.configured})`]);
+    if (l.gnss_fix_quality != null) rows.push([d.gnssQuality, d.gnssQualityText(l.gnss_fix_quality)]);
+    if (l.satellites_used != null) rows.push([d.satellitesUsed, formatNum(l.satellites_used, 0)]);
+    if (l.sbas_enabled != null) rows.push([d.egnos, d.egnosText(l.sbas_enabled)]);
+    if (l.galileo_enabled != null || l.galileo_in_view != null) rows.push([d.galileo, d.galileoText(l.galileo_enabled, l.galileo_in_view)]);
     rows.push([d.received, formatTime(l.received_at)]);
   }
   if (s?.coverage) {

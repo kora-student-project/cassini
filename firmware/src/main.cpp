@@ -4,12 +4,17 @@
   Every SEND_INTERVAL_MS it reads the sensors and POSTs JSON to the demo backend:
     POST http://SERVER_HOST:SERVER_PORT/api/v1/readings
     {"device_id":"node-01","name":"Node 01","air_temp_c":23.4,"air_humidity_pct":48,
-     "water_raw":312,"water_level_pct":42.9,"lat":50.45,"lon":30.52,"gps_fix":true}
+     "water_raw":312,"water_level_pct":42.9,"lat":50.45,"lon":30.52,"gps_fix":true,
+     "gnss_fix_quality":2,"satellites_used":8,"sbas_enabled":true,"galileo_enabled":false}
+
+  GNSS: at start-up the node asks the receiver (UBX protocol) to use EGNOS corrections (SBAS) and
+  Galileo. Each setting reports whether the receiver accepted it. A NEO-6M accepts EGNOS but is
+  GPS-only, so it rejects Galileo; a NEO-M8N or newer on the same pins accepts both.
   No authentication (demo). The built-in LED blinks once after each successful send.
 
   Wiring (see docs/wiring.svg):
     DHT11   VCC -> 3V3   GND -> G   DATA -> D2 (GPIO4)
-    GPS     VCC -> 5V    GND -> G   TX   -> D7 (GPIO13, our RX)   RX -> D6 (GPIO12, optional)
+    GPS     VCC -> 5V    GND -> G   TX   -> D7 (GPIO13, our RX)   RX -> D6 (GPIO12, needed to send the EGNOS/Galileo settings)
     HW-038  +   -> D1 (GPIO5, powered only while measuring)   -   -> G   S -> A0
 
   PlatformIO project: board d1_mini; libraries are listed in platformio.ini and installed automatically.
@@ -39,6 +44,12 @@ const uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000;
 DHT dht(PIN_DHT, DHT11);
 SoftwareSerial gpsSerial(PIN_GPS_RX, PIN_GPS_TX);
 TinyGPSPlus gps;
+// NMEA fields TinyGPSPlus does not expose: GGA fix quality (2 = differential, i.e. EGNOS), Galileo satellites in view.
+TinyGPSCustom ggaQualityGP(gps, "GPGGA", 6);
+TinyGPSCustom ggaQualityGN(gps, "GNGGA", 6);
+TinyGPSCustom galileoInView(gps, "GAGSV", 3);
+int sbasAccepted = -1;     // -1 unknown, 0 rejected / no answer, 1 accepted
+int galileoAccepted = -1;
 unsigned long lastSendMs = 0;
 bool firstSend = true;
 
@@ -54,6 +65,54 @@ void waitMs(unsigned long ms) {
     feedGps();
     yield();
   }
+}
+
+// ---- UBX (u-blox binary protocol) ----
+// Send one UBX message and wait for the receiver's ACK (1) or NAK / no answer (0).
+int sendUbx(uint8_t cls, uint8_t id, const uint8_t* payload, uint16_t len) {
+  uint8_t ckA = 0, ckB = 0;
+  auto add = [&](uint8_t b) { ckA += b; ckB += ckA; };
+  uint8_t head[4] = {cls, id, (uint8_t)(len & 0xFF), (uint8_t)(len >> 8)};
+  gpsSerial.write(0xB5);
+  gpsSerial.write(0x62);
+  for (uint8_t b : head) { gpsSerial.write(b); add(b); }
+  for (uint16_t i = 0; i < len; i++) { gpsSerial.write(payload[i]); add(payload[i]); }
+  gpsSerial.write(ckA);
+  gpsSerial.write(ckB);
+  // Answer: B5 62 05 01 (ACK) or 05 00 (NAK), length 2, then the class and id we sent.
+  const uint8_t want[] = {0xB5, 0x62, 0x05};
+  uint8_t match = 0, kind = 0;
+  unsigned long start = millis();
+  while (millis() - start < 1500) {
+    if (!gpsSerial.available()) { yield(); continue; }
+    uint8_t b = gpsSerial.read();
+    if (match < 3) { match = (b == want[match]) ? match + 1 : (b == 0xB5 ? 1 : 0); continue; }
+    if (match == 3) { kind = b; match++; continue; }               // 0x01 ACK, 0x00 NAK
+    if (match == 4 || match == 5) { match++; continue; }           // length (2, 0)
+    if (match == 6) { match = (b == cls) ? 7 : 0; continue; }
+    if (match == 7) { if (b == id) return kind == 0x01 ? 1 : 0; match = 0; }
+  }
+  return 0;
+}
+
+// Ask for EGNOS (SBAS) corrections and Galileo; remember what the receiver accepted.
+void configureGnss() {
+  // UBX-CFG-SBAS: enabled; use for ranging + differential corrections; up to 3 SBAS channels;
+  // scan only EGNOS PRNs 121, 123, 124, 126, 136 (bits from PRN 120).
+  const uint32_t egnos = (1UL << 1) | (1UL << 3) | (1UL << 4) | (1UL << 6) | (1UL << 16);
+  const uint8_t sbas[8] = {0x01, 0x03, 3, 0, (uint8_t)egnos, (uint8_t)(egnos >> 8), (uint8_t)(egnos >> 16), (uint8_t)(egnos >> 24)};
+  sbasAccepted = sendUbx(0x06, 0x16, sbas, sizeof(sbas));
+  // UBX-CFG-GNSS (u-blox 8 and newer): enable Galileo E1 with 4..8 channels.
+  const uint8_t gnss[12] = {0x00, 0x00, 0xFF, 0x01, /* block: */ 0x02, 4, 8, 0, 0x01, 0x00, 0x01, 0x01};
+  galileoAccepted = sendUbx(0x06, 0x3E, gnss, sizeof(gnss));
+  Serial.printf("GNSS: EGNOS %s, Galileo %s\n", sbasAccepted ? "on" : "not accepted",
+                galileoAccepted ? "on" : "not accepted (a NEO-6M is GPS-only)");
+}
+
+int fixQuality() {
+  if (ggaQualityGN.isValid()) return atoi(ggaQualityGN.value());
+  if (ggaQualityGP.isValid()) return atoi(ggaQualityGP.value());
+  return -1;
 }
 
 bool ensureWifi() {
@@ -117,6 +176,12 @@ void sendReading() {
                 ",\"water_level_pct\":" + num(waterPct, 1) +
                 ",\"gps_fix\":" + (fix ? "true" : "false");
   if (fix) body += ",\"lat\":" + String(gps.location.lat(), 6) + ",\"lon\":" + String(gps.location.lng(), 6);
+  int quality = fixQuality();
+  if (quality >= 0) body += String(",\"gnss_fix_quality\":") + quality;
+  if (gps.satellites.isValid()) body += String(",\"satellites_used\":") + gps.satellites.value();
+  if (galileoInView.isValid()) body += String(",\"galileo_in_view\":") + atoi(galileoInView.value());
+  if (sbasAccepted >= 0) body += String(",\"sbas_enabled\":") + (sbasAccepted ? "true" : "false");
+  if (galileoAccepted >= 0) body += String(",\"galileo_enabled\":") + (galileoAccepted ? "true" : "false");
   body += "}";
 
   Serial.printf("T=%s C  H=%s %%  water raw=%d (%.0f %%)  GPS %s, satellites %u\n",
@@ -150,6 +215,7 @@ void setup() {
   digitalWrite(PIN_WATER_POWER, LOW);
   dht.begin();
   gpsSerial.begin(GPS_BAUD);
+  configureGnss();
   ensureWifi();
 }
 

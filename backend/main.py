@@ -10,15 +10,22 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import copernicus_service
 import demo
+import layers
 
 app = FastAPI(title="Peat fire monitoring demo API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.on_event("startup")
+def start_satellite() -> None:
+    demo.start_satellite()
 
 
 def device_or_404(device_id: str) -> demo.Device:
@@ -48,7 +55,8 @@ def parse_time(value: Optional[str], default: datetime) -> datetime:
 # ---------------------------------------------------------------------------
 @app.get("/api/v1/health")
 def health() -> dict:
-    return {"ok": True, "time": demo.iso(demo.now_utc()), "devices": len(demo.DEVICES)}
+    return {"ok": True, "time": demo.iso(demo.now_utc()), "devices": len(demo.DEVICES),
+            "copernicus": copernicus_service.has_credentials(), "firms": demo.firms_enabled()}
 
 
 @app.get("/api/v1/assessments/geojson")
@@ -141,6 +149,43 @@ def device_satellite(device_id: str) -> dict:
     return demo.satellite_for(device_or_404(device_id))
 
 
+@app.get("/api/v1/satellite/peat-risk")
+def satellite_peat_risk() -> dict:
+    """Peat fire risk of every zone from Copernicus satellites (moisture, carbon monoxide, night heat)."""
+    return {"source": demo._sat["source"], "zones": [{"zone_id": z["zone_id"], "name": z["name"], **(demo.satellite_zone(z["zone_id"]) or {})} for z in demo.ZONES]}
+
+
+@app.post("/api/v1/satellite/analyze-polygon")
+def analyze_custom_polygon(body: dict) -> dict:
+    """Analyse any peatland polygon with Copernicus (slow, needs credentials).
+    Body: { "geometry": { "type": "Polygon", "coordinates": [[[lon, lat], ...]] }, "name": "Bog 1" }
+    """
+    if not copernicus_service.has_credentials():
+        raise HTTPException(status_code=503, detail="Copernicus credentials are not set (CDSE_CLIENT_ID, CDSE_CLIENT_SECRET)")
+    geom = body.get("geometry") or body
+    if geom.get("type") != "Polygon" or not isinstance(geom.get("coordinates"), list):
+        raise HTTPException(status_code=422, detail="geometry must be a GeoJSON Polygon")
+    return copernicus_service.assess_zone_fire_risk("custom-polygon", str(body.get("name", "Custom peatland")), geom, force_refresh=True)
+
+
+@app.get("/api/v1/tiles/{layer}/{z}/{x}/{y}.png")
+def map_tile(layer: str, z: int, x: int, y: int) -> Response:
+    """Map layer tile (XYZ, web-Mercator): `moisture` (Sentinel-2 NDMI) or `relief` (Copernicus DEM)."""
+    if layer not in layers.LAYERS:
+        raise HTTPException(status_code=404, detail="Unknown layer")
+    if not (0 <= z <= 18 and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
+        raise HTTPException(status_code=404, detail="No such tile")
+    if not copernicus_service.has_credentials():
+        raise HTTPException(status_code=503, detail="Copernicus credentials are not set (CDSE_CLIENT_ID, CDSE_CLIENT_SECRET)")
+    try:
+        png = layers.tile(layer, z, x, y)
+    except Exception as exc:  # Sentinel Hub error, quota, network
+        raise HTTPException(status_code=502, detail=f"Sentinel Hub: {type(exc).__name__}")
+    if png is None:
+        raise HTTPException(status_code=404, detail=f"Zoom in: this layer starts at zoom {layers.LAYERS[layer]['min_zoom']}")
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.get("/api/v1/alerts")
 def alerts(state: str = Query("all", pattern="^(all|open)$")) -> List[dict]:
     rows = demo.alerts()
@@ -161,12 +206,18 @@ class ReadingIn(BaseModel):
     lon: Optional[float] = Field(None, ge=-180, le=180)
     gps_fix: bool = False
     battery_v: Optional[float] = Field(None, ge=0, le=10)
+    gnss_fix_quality: Optional[int] = Field(None, ge=0, le=8, description="NMEA GGA fix quality: 1 = GNSS, 2 = differential (SBAS/EGNOS)")
+    satellites_used: Optional[int] = Field(None, ge=0, le=64)
+    galileo_in_view: Optional[int] = Field(None, ge=0, le=64, description="Galileo satellites in view (GAGSV), needs a multi-GNSS receiver")
+    galileo_enabled: Optional[bool] = Field(None, description="The receiver accepted the Galileo configuration (UBX ACK)")
+    sbas_enabled: Optional[bool] = Field(None, description="The receiver accepted the SBAS/EGNOS configuration (UBX ACK)")
 
 
 @app.post("/api/v1/readings", status_code=201)
 def post_reading(body: ReadingIn) -> dict:
     try:
-        d = demo.ingest(body.model_dump())
+        data = body.model_dump() if hasattr(body, "model_dump") else body.dict()
+        d = demo.ingest(data)
     except demo.TooManyDevices:
         raise HTTPException(status_code=409, detail=f"Device limit reached ({demo.MAX_DEVICES}); set MAX_DEVICES to allow more")
     a = demo.assess(d)

@@ -42,12 +42,19 @@ export interface FeatureCollection {
 export interface ZoneProps {
   zone_id: string;
   name: string;
+  /** Country of the peatland, e.g. Ukraine or Poland. */
+  country?: string | null;
   status: Status | 'empty';
   confidence?: number | string | null;
   reasons?: string[];
   area_ha?: number | null;
   device_ids?: string[];
   assessed_at?: string | null;
+  /** Fire risk from satellites, and what the zone's ground sensors say; status is the worse of the two. */
+  satellite_status?: Status | null;
+  sensor_status?: Status | 'empty' | null;
+  satellite?: ZoneSatellite | null;
+  rewetting?: Rewetting | null;
 }
 
 export interface ZoneFeature {
@@ -92,6 +99,13 @@ export interface Latest {
   gps_fix?: boolean | null;
   battery_v?: number | null;
   is_simulated?: boolean;
+  /** NMEA GGA fix quality: 1 = GNSS, 2 = differential (SBAS, i.e. EGNOS). */
+  gnss_fix_quality?: number | null;
+  egnos?: boolean | null;
+  satellites_used?: number | null;
+  galileo_in_view?: number | null;
+  galileo_enabled?: boolean | null;
+  sbas_enabled?: boolean | null;
 }
 
 export interface Reading {
@@ -111,6 +125,47 @@ export interface Hotspot {
   limitations?: string | string[] | null;
 }
 
+/** One satellite indicator of a zone's peat fire risk, already worded for people. */
+export type IndicatorKey = 'moisture' | 'radar' | 'gas' | 'methane' | 'heat' | 'weather';
+
+export interface SatelliteIndicator {
+  key: IndicatorKey;
+  fired: boolean;
+  value: number | null;
+  threshold: number;
+  unit: string;
+  text: string;
+}
+
+/** Peat fire risk of a zone from Copernicus satellites (Sentinel-1, -2, -3, -5P). */
+export interface ZoneSatellite {
+  status: Status;
+  assessed_at?: string | null;
+  /** live: analysed now; saved: an earlier analysis; example: made-up values (no credentials). */
+  source: 'live' | 'saved' | 'example';
+  source_text: string;
+  indicators: SatelliteIndicator[];
+  /** Copernicus ERA5-Land reanalysis for the zone (via Open-Meteo). */
+  weather?: { rain_30d_mm?: number | null; max_air_temp_c?: number | null; soil_moisture_m3m3?: number | null; period_from?: string; period_to?: string; source?: string } | null;
+  /** Latest images over the zone from the Copernicus STAC catalogue. */
+  images?: { satellite: string; latest?: string | null; latest_clear?: string | null; cloud_cover_pct?: number | null; count?: number }[];
+  /** Where to add a ground sensor inside the bog (peat mask = zone outline). */
+  placement?: {
+    suggestions: { lat: number; lon: number; ndmi: number | null; distance_m: number; score: number }[];
+    factors: Record<string, 'used' | 'unavailable'>;
+    weights: Record<string, number>;
+  } | null;
+}
+
+/** How urgent it is to raise the water table in a zone. */
+export interface Rewetting {
+  priority: 'high' | 'medium' | 'low';
+  signs: { sensor_water_low: boolean | null; satellite_dry: boolean | null; dry_weather: boolean | null };
+  water_level_pct?: number | null;
+  rain_30d_mm?: number | null;
+  known_signs: number;
+}
+
 export interface Satellite {
   hotspots?: Hotspot[];
   coverage?: {
@@ -121,7 +176,9 @@ export interface Satellite {
     limitations?: string | string[] | null;
   } | null;
   freshness?: string | null;
+  firms_enabled?: boolean;
   stale_cache?: boolean;
+  zone_risk?: ZoneSatellite | null;
 }
 
 export interface Alert {
@@ -171,6 +228,7 @@ export const api = {
     ),
   satellite: (d: string) => get<Satellite>(`/devices/${id(d)}/satellite`),
   zones: () => get<ZoneCollection>('/zones'),
+  health: () => get<{ ok: boolean; copernicus?: boolean; firms?: boolean }>('/health'),
   alerts: () => get<Alert[] | { alerts: Alert[] }>('/alerts?state=all').then((r) => (Array.isArray(r) ? r : r.alerts ?? [])),
 };
 

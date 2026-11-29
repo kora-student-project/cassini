@@ -9,7 +9,7 @@
 #define SERVER_HOST "192.168.1.20"
 #define SERVER_PORT 8000
 
-// Must match the device the dashboard expects. "node-01" is pre-registered in the North bog zone.
+// Must match the device the dashboard expects. "node-01" is pre-registered in the Borshchiv peatland zone.
 #define DEVICE_ID "node-01"
 #define DEVICE_NAME "Node 01"
 

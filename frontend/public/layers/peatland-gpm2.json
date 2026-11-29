@@ -1,0 +1,17 @@
+{
+  "bounds": [
+    [
+      44.0,
+      14.0
+    ],
+    [
+      57.0,
+      41.0
+    ]
+  ],
+  "attribution": "Global Peatland Map 2.0 © GMC 2022, CC BY-NC-SA",
+  "classes": {
+    "1": "peat dominated",
+    "2": "peat in soil mosaic"
+  }
+}
