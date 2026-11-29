@@ -33,9 +33,26 @@ from typing import Any, Dict, List, Optional, Tuple
 
 log = logging.getLogger("copernicus")
 
-# Default credentials provided by the user (can also be overridden via environment variables)
-CDSE_CLIENT_ID = os.getenv("CDSE_CLIENT_ID", "sh-72f48e31-18b0-4d2a-922f-08d2d25f5c23").strip()
-CDSE_CLIENT_SECRET = os.getenv("CDSE_CLIENT_SECRET", "***REMOVED-CDSE-SECRET***").strip()
+def _load_env_file(path: Path) -> None:
+    """Read KEY=VALUE lines from backend/.env (git-ignored) into the environment, without overriding it."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_env_file(Path(__file__).resolve().parent / ".env")
+
+# Credentials come only from the environment or backend/.env. Never put them in the code.
+CDSE_CLIENT_ID = os.getenv("CDSE_CLIENT_ID", "").strip()
+CDSE_CLIENT_SECRET = os.getenv("CDSE_CLIENT_SECRET", "").strip()
+
+
+def has_credentials() -> bool:
+    return bool(CDSE_CLIENT_ID and CDSE_CLIENT_SECRET)
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
 PROCESS_URL = "https://sh.dataspace.copernicus.eu/api/v1/process"
@@ -52,14 +69,11 @@ CACHE_TTL_SECONDS = int(os.getenv("SATELLITE_CACHE_TTL", "21600"))  # 6 hours
 
 
 def _create_ssl_context() -> ssl.SSLContext:
-    # On Windows / MSYS2, CA bundle is often missing or untrusted.
-    # We attempt default context, or fallback to unverified context.
     try:
         import certifi
         return ssl.create_default_context(cafile=certifi.where())
     except Exception:
-        pass
-    return ssl._create_unverified_context()
+        return ssl.create_default_context()
 
 
 def get_access_token(client_id: Optional[str] = None, client_secret: Optional[str] = None) -> str:
@@ -96,8 +110,10 @@ def get_access_token(client_id: Optional[str] = None, client_secret: Optional[st
         return token
 
 
-def parse_tiff_float32(data: bytes) -> List[float]:
-    """Parse raw Sentinel Hub TIFF response with FLOAT32 tiles/strips, cropping tile padding."""
+def parse_tiff_float32(data: bytes, keep_nodata: bool = False) -> List[Optional[float]]:
+    """Parse raw Sentinel Hub TIFF response with FLOAT32 tiles/strips, cropping tile padding.
+
+    With keep_nodata, no-data cells come back as None, so values stay in row-major pixel order."""
     if len(data) < 8:
         return []
     endian = "<" if data[:2] == b"II" else ">"
@@ -164,10 +180,14 @@ def parse_tiff_float32(data: bytes) -> List[float]:
                     f = floats[row_start + c]
                     if not math.isnan(f) and not math.isinf(f) and f > -800:
                         values.append(f)
+                    elif keep_nodata:
+                        values.append(None)
         else:
             for f in floats:
                 if not math.isnan(f) and not math.isinf(f) and f > -800:
                     values.append(f)
+                elif keep_nodata:
+                    values.append(None)
     return values
 
 
@@ -179,8 +199,9 @@ def query_process_api(
     t_to: str,
     width: int = 16,
     height: int = 16,
-    extra_filter: Optional[dict] = None
-) -> List[float]:
+    extra_filter: Optional[dict] = None,
+    keep_nodata: bool = False,
+) -> List[Optional[float]]:
     """Execute a query against Sentinel Hub Process API on Copernicus Data Space."""
     token = get_access_token()
     data_filter: Dict[str, Any] = {"timeRange": {"from": t_from, "to": t_to}}
@@ -218,7 +239,7 @@ def query_process_api(
 
     ctx = _create_ssl_context()
     with urllib.request.urlopen(req, timeout=45, context=ctx) as resp:
-        return parse_tiff_float32(resp.read())
+        return parse_tiff_float32(resp.read(), keep_nodata=keep_nodata)
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +277,62 @@ function evaluatePixel(sample) {
 """
 
 
+# Statistical API evalscript: NDMI with a data mask, so cloudy pixels are counted as no-data.
+EVALSCRIPT_S2_NDMI_STATS = """//VERSION=3
+function setup() {
+  return {
+    input: [{ bands: ["B08", "B11", "SCL", "dataMask"] }],
+    output: [{ id: "ndmi", bands: 1, sampleType: "FLOAT32" }, { id: "dataMask", bands: 1 }]
+  };
+}
+function evaluatePixel(s) {
+  let cloud = [3, 8, 9, 10].includes(s.SCL);
+  let ok = s.dataMask == 1 && !cloud && (s.B08 + s.B11) > 0;
+  return { ndmi: [ok ? (s.B08 - s.B11) / (s.B08 + s.B11) : NaN], dataMask: [ok ? 1 : 0] };
+}
+"""
+# A day counts as a clear acquisition when at least this share of the zone's pixels is cloud-free.
+MIN_CLEAR_SHARE = 0.25
+
+
+def fetch_ndmi_series(geometry: dict, t_from: str, t_to: str) -> List[dict]:
+    """Sentinel-2 NDMI per acquisition day over the zone (Statistical API), oldest first.
+
+    Each row: {"date", "mean", "clear_share"}; days without any clear pixel are left out."""
+    payload = {
+        "input": {
+            "bounds": {"geometry": geometry, "properties": {"crs": "http://www.opengis.net/def/crs/EPSG/0/4326"}},
+            "data": [{"type": "sentinel-2-l2a", "dataFilter": {"maxCloudCoverage": 90}}],
+        },
+        "aggregation": {
+            "timeRange": {"from": t_from, "to": t_to},
+            "aggregationInterval": {"of": "P1D"},
+            "evalscript": EVALSCRIPT_S2_NDMI_STATS,
+            "resx": 0.0002,
+            "resy": 0.0002,
+        },
+        "calculations": {"default": {}},
+    }
+    req = urllib.request.Request(
+        STATISTICS_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": f"Bearer {get_access_token()}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60, context=_create_ssl_context()) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
+    rows = []
+    for item in body.get("data", []):
+        stats = item.get("outputs", {}).get("ndmi", {}).get("bands", {}).get("B0", {}).get("stats", {})
+        total, nodata, mean = stats.get("sampleCount") or 0, stats.get("noDataCount") or 0, stats.get("mean")
+        if total and isinstance(mean, (int, float)) and not math.isnan(mean) and total > nodata:
+            rows.append({"date": item["interval"]["from"][:10], "mean": round(mean, 4), "clear_share": round((total - nodata) / total, 2)})
+    return sorted(rows, key=lambda r: r["date"])
+
+
+# Sentinel-1 VV backscatter below this (dB) is read as a dry peat surface. Radar sees through clouds.
+RADAR_DRY_DB = -14.0
+
+
 def fetch_moisture_deficit(
     geometry: dict,
     date_to: Optional[datetime] = None,
@@ -277,7 +354,7 @@ def fetch_moisture_deficit(
             t_to_str,
             width=16,
             height=16,
-            extra_filter={"maxCloudCoverage": 40}
+            extra_filter={"maxCloudCoverage": 40, "mosaickingOrder": "leastCC"}
         )
     except Exception as exc:
         log.warning("Sentinel-2 NDMI query error: %s", exc)
@@ -297,6 +374,17 @@ def fetch_moisture_deficit(
         log.warning("Sentinel-1 VV query error: %s", exc)
 
     mean_ndmi = (sum(ndmi_vals) / len(ndmi_vals)) if ndmi_vals else None
+
+    # Prefer the latest clear acquisition day (Statistical API): it has a real date.
+    series: List[dict] = []
+    acquired_on: Optional[str] = None
+    try:
+        series = fetch_ndmi_series(geometry, t_from_str, t_to_str)
+        clear = [r for r in series if r["clear_share"] >= MIN_CLEAR_SHARE]
+        if clear:
+            mean_ndmi, acquired_on = clear[-1]["mean"], clear[-1]["date"]
+    except Exception as exc:
+        log.warning("Sentinel-2 Statistical API error (falling back to the mosaic): %s", exc)
     min_ndmi = min(ndmi_vals) if ndmi_vals else None
     max_ndmi = max(ndmi_vals) if ndmi_vals else None
 
@@ -326,8 +414,13 @@ def fetch_moisture_deficit(
     if mean_vv_db is not None and mean_vv_db < -14.0:
         deficit_score = min(1.0, deficit_score + 0.15)
 
+    is_radar_dry = bool(mean_vv_db is not None and mean_vv_db < RADAR_DRY_DB)
     return {
         "mean_ndmi": round(mean_ndmi, 4) if mean_ndmi is not None else None,
+        "ndmi_acquired_on": acquired_on,
+        "ndmi_series": series[-12:],
+        "is_radar_dry": is_radar_dry,
+        "radar_dry_below_db": RADAR_DRY_DB,
         "min_ndmi": round(min_ndmi, 4) if min_ndmi is not None else None,
         "max_ndmi": round(max_ndmi, 4) if max_ndmi is not None else None,
         "sample_count_s2": len(ndmi_vals),
@@ -339,34 +432,86 @@ def fetch_moisture_deficit(
     }
 
 
+def fetch_ndmi_grid(geometry: dict, date_to: Optional[datetime] = None, size: int = 16, days_back: int = 45) -> List[Optional[float]]:
+    """Sentinel-2 NDMI as a size x size grid over the polygon's bounding box, row-major from the north-west.
+    Pixels outside the polygon or under cloud are None."""
+    t_end = date_to or datetime.now(timezone.utc)
+    t_start = t_end - timedelta(days=days_back)
+    return query_process_api("sentinel-2-l2a", EVALSCRIPT_S2_NDMI, geometry,
+                             t_start.strftime("%Y-%m-%dT00:00:00Z"), t_end.strftime("%Y-%m-%dT23:59:59Z"),
+                             width=size, height=size, extra_filter={"maxCloudCoverage": 40, "mosaickingOrder": "leastCC"},
+                             keep_nodata=True)
+
+
 # ---------------------------------------------------------------------------
 # Layer 2: Gas Anomaly (Sentinel-5P CO / CH4 30-day baseline deviation)
 # ---------------------------------------------------------------------------
+# Average every valid Sentinel-5P pass in the period per pixel (one pass alone is often cloud-masked).
 EVALSCRIPT_S5P_CO = """//VERSION=3
 function setup() {
   return {
-    input: ["CO", "dataMask"],
-    output: { id: "default", bands: 1, sampleType: "FLOAT32" }
+    input: [{ bands: ["CO", "dataMask"] }],
+    output: { id: "default", bands: 1, sampleType: "FLOAT32" },
+    mosaicking: "ORBIT"
   };
 }
-function evaluatePixel(sample) {
-  if (sample.dataMask == 0) return [-999];
-  return [sample.CO];
+function evaluatePixel(samples) {
+  let sum = 0, n = 0;
+  for (const s of samples) {
+    if (s.dataMask == 1 && s.CO > 0.005 && s.CO < 0.5) { sum += s.CO; n++; }
+  }
+  return n ? [sum / n] : [-999];
 }
 """
 
 EVALSCRIPT_S5P_CH4 = """//VERSION=3
 function setup() {
   return {
-    input: ["CH4", "dataMask"],
-    output: { id: "default", bands: 1, sampleType: "FLOAT32" }
+    input: [{ bands: ["CH4", "dataMask"] }],
+    output: { id: "default", bands: 1, sampleType: "FLOAT32" },
+    mosaicking: "ORBIT"
   };
 }
-function evaluatePixel(sample) {
-  if (sample.dataMask == 0) return [-999];
-  return [sample.CH4];
+function evaluatePixel(samples) {
+  let sum = 0, n = 0;
+  for (const s of samples) {
+    if (s.dataMask == 1 && s.CH4 > 1500 && s.CH4 < 2500) { sum += s.CH4; n++; }
+  }
+  return n ? [sum / n] : [-999];
 }
 """
+# Methane retrievals are sparse (strict quality filtering), so the windows are longer than for CO.
+CH4_RECENT_DAYS = 45
+CH4_BASELINE_DAYS = 45
+CH4_ANOMALY_PCT = 1.0  # about +19 ppb on a ~1900 ppb background; demo value, not calibrated
+
+
+def fetch_methane_anomaly(geometry: dict, date_to: Optional[datetime] = None) -> dict:
+    """Sentinel-5P CH4 (ppb): mean of the last 45 days against the 45 days before."""
+    t_end = date_to or datetime.now(timezone.utc)
+    t_mid = t_end - timedelta(days=CH4_RECENT_DAYS)
+    t_start = t_mid - timedelta(days=CH4_BASELINE_DAYS)
+
+    def mean_between(a: datetime, b: datetime) -> Tuple[Optional[float], int]:
+        try:
+            vals = [v for v in query_process_api("sentinel-5p-l2", EVALSCRIPT_S5P_CH4, geometry,
+                                                 a.strftime("%Y-%m-%dT00:00:00Z"), b.strftime("%Y-%m-%dT23:59:59Z"), 8, 8) if v]
+        except Exception as exc:
+            log.warning("Sentinel-5P CH4 query error: %s", exc)
+            return None, 0
+        return (sum(vals) / len(vals) if vals else None), len(vals)
+
+    cur, n_cur = mean_between(t_mid, t_end)
+    base, n_base = mean_between(t_start, t_mid)
+    pct = ((cur - base) / base * 100.0) if (cur is not None and base) else None
+    return {
+        "ch4_current_ppb": round(cur, 1) if cur is not None else None,
+        "ch4_baseline_ppb": round(base, 1) if base is not None else None,
+        "ch4_anomaly_pct": round(pct, 2) if pct is not None else None,
+        "ch4_samples": n_cur,
+        "has_ch4_anomaly": bool(pct is not None and pct >= CH4_ANOMALY_PCT),
+    }
+
 
 
 def fetch_gas_anomaly(
@@ -448,17 +593,22 @@ def fetch_gas_anomaly(
 EVALSCRIPT_S3_SLSTR = """//VERSION=3
 function setup() {
   return {
-    input: ["S8", "F1", "dataMask"],
+    input: ["S8", "dataMask"],
     output: { id: "default", bands: 1, sampleType: "FLOAT32" }
   };
 }
 function evaluatePixel(sample) {
   if (sample.dataMask == 0) return [-999];
-  // Brightness temperature S8 (10.85 um, K) or F1 (3.74 um fire band)
-  let val = sample.S8 > 0 ? sample.S8 : sample.F1;
-  return [val];
+  // S8: brightness temperature at 10.85 um, in kelvin
+  return [sample.S8];
 }
 """
+
+
+# Sentinel-3 ascending passes cross Ukraine in the evening (about 21:00 local): night-time surface.
+NIGHT_PASS = {"orbitDirection": "ASCENDING"}
+# Land surface brightness temperatures outside this range are no-data or broken pixels.
+PLAUSIBLE_K = (180.0, 350.0)
 
 
 def _make_buffered_bbox_polygon(geometry: dict, pad_deg: float = 0.08) -> dict:
@@ -500,8 +650,10 @@ def fetch_thermal_trend(
             t_from_str,
             t_to_str,
             width=8,
-            height=8
+            height=8,
+            extra_filter=NIGHT_PASS,
         )
+        zone_vals = [v for v in zone_vals if PLAUSIBLE_K[0] < v < PLAUSIBLE_K[1]]
     except Exception as exc:
         log.warning("Sentinel-3 zone thermal query error: %s", exc)
 
@@ -516,8 +668,10 @@ def fetch_thermal_trend(
             t_from_str,
             t_to_str,
             width=16,
-            height=16
+            height=16,
+            extra_filter=NIGHT_PASS,
         )
+        bg_vals = [v for v in bg_vals if PLAUSIBLE_K[0] < v < PLAUSIBLE_K[1]]
     except Exception as exc:
         log.warning("Sentinel-3 background thermal query error: %s", exc)
 
@@ -548,7 +702,8 @@ def assess_zone_fire_risk(
     zone_name: str,
     geometry: dict,
     date_to: Optional[datetime] = None,
-    force_refresh: bool = False
+    force_refresh: bool = False,
+    weather: Optional[dict] = None,
 ) -> dict:
     """Synthesize moisture deficit, gas anomaly, and thermal trend into an authoritative peat fire risk status."""
     now = time.time()
@@ -562,88 +717,65 @@ def assess_zone_fire_risk(
     # 1. Fetch the 3 satellite indicators
     moisture = fetch_moisture_deficit(geometry, t_eval)
     gas = fetch_gas_anomaly(geometry, t_eval)
+    gas.update(fetch_methane_anomaly(geometry, t_eval))
     thermal = fetch_thermal_trend(geometry, t_eval)
 
-    # 2. Multi-sensor logic for peat fire risk
-    reasons: List[str] = []
-    signals: Dict[str, Any] = {}
+    result = classify(zone_id, zone_name, moisture, gas, thermal, t_eval, weather)
+    _analysis_cache[zone_id] = {"at": now, "data": result}
+    return result
 
-    # Signal 1: Moisture deficit
-    is_dry = moisture["is_dry_risk"]
-    ndmi = moisture["mean_ndmi"]
-    signals["SATELLITE_NDMI_DEFICIT"] = {
-        "fired": is_dry,
-        "value": ndmi,
-        "threshold": 0.10,
-        "label": "Дефіцит вологи (Sentinel-2 NDMI)"
+
+# Weather: less rain than this in 30 days (ERA5-Land) counts as a dry spell. Demo value, not calibrated.
+WEATHER_DRY_RAIN_MM = 20.0
+
+
+def classify(zone_id: str, zone_name: str, moisture: dict, gas: dict, thermal: dict, t_eval: datetime,
+             weather: Optional[dict] = None) -> dict:
+    """Turn the indicators into a peat fire risk status (no network).
+
+    Signs: dry peat (Sentinel-2 NDMI or Sentinel-1 radar), smoke gas (Sentinel-5P CO or CH4),
+    night heat (Sentinel-3), dry weather (ERA5-Land rain).
+    suspect: dry peat together with smoke or heat, or smoke together with heat.
+    watch: any one sign. ok: none."""
+    ndmi, vv = moisture.get("mean_ndmi"), moisture.get("mean_vv_db")
+    co, ch4 = gas.get("co_anomaly_pct"), gas.get("ch4_anomaly_pct")
+    dt = thermal.get("delta_temp_k")
+    rain = (weather or {}).get("rain_30d_mm")
+    signals: Dict[str, Any] = {
+        "SATELLITE_NDMI_DEFICIT": {"fired": bool(moisture.get("is_dry_risk")), "value": ndmi, "threshold": 0.10,
+                                   "acquired_on": moisture.get("ndmi_acquired_on"), "label": "Dry peat surface (Sentinel-2 NDMI)"},
+        "SATELLITE_RADAR_DRY": {"fired": bool(moisture.get("is_radar_dry")), "value": vv, "threshold": RADAR_DRY_DB,
+                                "label": "Dry peat surface (Sentinel-1 VV radar, dB)"},
+        "SATELLITE_GAS_ANOMALY": {"fired": bool(gas.get("has_gas_anomaly")), "value": co, "threshold": 20.0,
+                                  "label": "Carbon monoxide vs 30-day average (Sentinel-5P, %)"},
+        "SATELLITE_CH4_ANOMALY": {"fired": bool(gas.get("has_ch4_anomaly")), "value": ch4, "threshold": CH4_ANOMALY_PCT,
+                                  "label": "Methane, last 45 days vs the 45 before (Sentinel-5P, %)"},
+        "SATELLITE_THERMAL_TREND": {"fired": bool(thermal.get("has_thermal_spike")), "value": dt, "threshold": 2.5,
+                                    "label": "Night surface heat vs surroundings (Sentinel-3 SLSTR, K)"},
+        "WEATHER_DRY": {"fired": bool(rain is not None and rain < WEATHER_DRY_RAIN_MM), "value": rain, "threshold": WEATHER_DRY_RAIN_MM,
+                        "label": "Rain in the last 30 days (ERA5, mm)"},
     }
-    if is_dry:
-        reasons.append(f"Критичний дефіцит вологи торфовища: NDMI = {ndmi:.3f} (< 0.10). Висока пожежна вразливість.")
-    elif ndmi is not None:
-        reasons.append(f"Вологість рослинного покриву в нормі: NDMI = {ndmi:.3f} (>= 0.10).")
-
-    # Signal 2: Gas anomaly (CO/CH4)
-    gas_anom = gas["has_gas_anomaly"]
-    co_anom_pct = gas["co_anomaly_pct"]
-    signals["SATELLITE_GAS_ANOMALY"] = {
-        "fired": gas_anom,
-        "value": co_anom_pct,
-        "threshold": 20.0,
-        "label": "Газова аномалія CO (Sentinel-5P 30-денне відхилення, %)"
-    }
-    if gas_anom:
-        reasons.append(f"Газова аномалія: концентрація CO зросла на {co_anom_pct:+.1f}% відносно 30-денного фону (ознака підземного тління торфу).")
-
-    # Signal 3: Thermal spike (SLSTR)
-    thermal_spike = thermal["has_thermal_spike"]
-    delta_t = thermal["delta_temp_k"]
-    signals["SATELLITE_THERMAL_TREND"] = {
-        "fired": thermal_spike,
-        "value": delta_t,
-        "threshold": 2.5,
-        "label": "Тепловий градієнт поверхні (Sentinel-3 SLSTR delta K)"
-    }
-    if thermal_spike:
-        reasons.append(f"Тепловий тренд: температура поверхні перевищує навколишній фон на +{delta_t:.1f} K (термоаномалія).")
-
-    # 3. Overall Risk Classification
-    # - "suspect" (Критичний ризик / Ймовірне тління):
-    #   Dry peat (NDMI < 0.1) + Gas anomaly OR Thermal anomaly.
-    # - "watch" (Підвищена небезпека):
-    #   Dry peat (NDMI < 0.1) without confirmed smouldering emissions yet, OR strong gas/thermal alert.
-    # - "ok" (Безпечно):
-    #   Adequate moisture, normal atmosphere, normal temperatures.
-    if (is_dry and (gas_anom or thermal_spike)) or (gas_anom and thermal_spike):
-        status = "suspect"
-        confidence = 0.88 if (is_dry and gas_anom and thermal_spike) else 0.76
-        action = "Терміново виїхати для огляду та щупування глибинних шарів торфу. Ймовірне безполум'яне тління."
-    elif is_dry or gas_anom or thermal_spike:
-        status = "watch"
-        confidence = 0.65
-        action = "Посилений моніторинг зони. Торфовище пересушене або виявлено локальне відхилення."
+    dry = signals["SATELLITE_NDMI_DEFICIT"]["fired"] or signals["SATELLITE_RADAR_DRY"]["fired"]
+    smoke = signals["SATELLITE_GAS_ANOMALY"]["fired"] or signals["SATELLITE_CH4_ANOMALY"]["fired"]
+    heat = signals["SATELLITE_THERMAL_TREND"]["fired"]
+    weather_dry = signals["WEATHER_DRY"]["fired"]
+    if (dry and (smoke or heat)) or (smoke and heat):
+        status, confidence = "suspect", (0.88 if dry and smoke and heat else 0.76)
+        action = "Check on site: probe the peat for smouldering."
+    elif dry or smoke or heat or weather_dry:
+        status, confidence, action = "watch", 0.65, "Keep watching the zone."
     else:
-        status = "ok"
-        confidence = 0.80
-        action = "Ситуація стабільна. Ознак загоряння чи небезпечного пересихання не виявлено."
-        if not reasons:
-            reasons.append("Усі супутникові індикатори (волога NDMI, газ CO, температура SLSTR) у межах норми.")
-
-    result = {
+        status, confidence, action = "ok", 0.8, "No action needed."
+    return {
         "zone_id": zone_id,
         "name": zone_name,
         "status": status,
         "confidence": confidence,
         "action_required": action,
         "assessed_at": t_eval.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "reasons": reasons,
+        "reasons": [s["label"] for s in signals.values() if s["fired"]],
         "signals": signals,
-        "satellite_metrics": {
-            "moisture": moisture,
-            "gas": gas,
-            "thermal": thermal
-        },
-        "data_source": "Copernicus Data Space Ecosystem (Sentinel-1, Sentinel-2, Sentinel-3, Sentinel-5P)"
+        "satellite_metrics": {"moisture": moisture, "gas": gas, "thermal": thermal},
+        "weather": weather,
+        "data_source": "Copernicus Data Space Ecosystem (Sentinel-1, -2, -3, -5P); ERA5-Land via Open-Meteo",
     }
-
-    _analysis_cache[zone_id] = {"at": now, "data": result}
-    return result

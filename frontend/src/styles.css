@@ -1,10 +1,12 @@
-/* Monochrome UI: #000, #fff, #666 only. No boxes: hierarchy comes from size, weight, spacing,
-   a few 1px dividers, and one inverted (black) block for what needs action now.
+/* Black, white and grey UI with two signal colours: red = critical fire risk, act now;
+   yellow = less critical, watch closely. Hierarchy comes from size, weight and spacing.
    The map tiles keep their own colours. */
 :root {
   --black: #000;
   --white: #fff;
   --grey: #666;
+  --red: #d0021b;
+  --yellow: #f5b800;
   --s1: 4px;
   --s2: 8px;
   --s3: 16px;
@@ -150,7 +152,6 @@ tr.is-open td:first-child { font-weight: bold; }
   border-bottom: 1px solid var(--grey);
 }
 .zone-row:hover { background: none; color: inherit; }
-.zone-row:hover .zone-name, .is-selected .zone-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .zone-main { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 .zone-name { font-size: 16px; font-weight: bold; }
 .zone-status { font-weight: bold; }
@@ -159,15 +160,16 @@ tr.is-open td:first-child { font-weight: bold; }
 .zone-ok .zone-main, .zone-offline .zone-main, .zone-empty .zone-main { flex-direction: row; justify-content: space-between; gap: var(--s3); }
 .zone-ok .zone-status, .zone-offline .zone-status, .zone-empty .zone-status { font-weight: normal; color: var(--grey); }
 /* Needs a field check: an inverted block, impossible to miss even in black and white. */
-.zone-suspect .zone-row { background: var(--black); color: var(--white); padding: var(--s3); margin: var(--s3) 0; border: 0; }
-.zone-suspect .zone-row:hover { background: var(--black); color: var(--white); }
+.zone-suspect .zone-row { background: var(--red); color: var(--white); padding: var(--s3); margin: var(--s3) 0; border: 0; }
+.zone-suspect .zone-row:hover { background: var(--red); color: var(--white); }
 .zone-suspect .zone-reason { color: var(--white); }
 .zone-suspect .zone-name { font-size: 18px; }
 /* The marker is drawn for a white background; flip it so it still reads as a solid square here. */
-.zone-suspect .status-marker svg { filter: invert(1); }
+.zone-suspect .status-marker svg rect:first-child { stroke: var(--white); }
+.zone-suspect .status-marker svg rect + rect { fill: var(--white); }
 
 .zone-details { padding: 0 0 var(--s3) 36px; border-bottom: 1px solid var(--grey); }
-.zone-suspect .zone-details { margin-top: calc(-1 * var(--s3)); padding: var(--s3); border: 4px solid var(--black); border-top: 0; }
+.zone-suspect .zone-details { margin-top: calc(-1 * var(--s3)); padding: var(--s3); border: 4px solid var(--red); border-top: 0; }
 .zone-details ul { margin: var(--s2) 0; }
 .zone-devices { list-style: none; padding: 0; margin: var(--s3) 0; }
 .zone-devices li { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); margin: 0; padding: var(--s2) 0; }
@@ -260,6 +262,11 @@ tr.is-open td:first-child { font-weight: bold; }
 /* Leaflet scales vector layers (zones) from the top-left corner while the map zooms or flies.
    Without this rule they scale around their centre and slide off the map until the move ends. */
 .leaflet-zoom-animated { transform-origin: 0 0; }
+/* Leaflet's zoom animation: layers scale smoothly to the new level, then redraw sharp. */
+.leaflet-zoom-anim .leaflet-zoom-animated { will-change: transform; transition: transform 0.12s cubic-bezier(0, 0, 0.25, 1); }
+.leaflet-zoom-anim .leaflet-zoom-hide { visibility: hidden; }
+.leaflet-pan-anim .leaflet-tile, .leaflet-zoom-anim .leaflet-tile { transition: none; }
+.leaflet-fade-anim .leaflet-tile { will-change: opacity; }
 .leaflet-pane > svg path { pointer-events: none; }
 .leaflet-pane > svg path.leaflet-interactive { pointer-events: auto; cursor: pointer; }
 .leaflet-marker-icon.leaflet-non-interactive { cursor: inherit; }
@@ -282,3 +289,13 @@ tr.is-open td:first-child { font-weight: bold; }
 .leaflet-marker-icon:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
 .leaflet-control-attribution { color: var(--black); padding: 0 var(--s1); font-size: 12px; }
 .leaflet-control-attribution a { color: var(--black); }
+
+/* Satellite fire risk of a zone: three signs, the ones that fired in bold */
+.sat-risk .indicators { list-style: none; padding: 0; margin: var(--s1) 0; }
+.sat-risk .indicators li { margin: 0 0 var(--s2); }
+.sat-risk .indicator-name { display: block; font-weight: bold; color: var(--grey); }
+.sat-risk .is-fired .indicator-name { color: inherit; }
+.sat-risk .indicator-text { display: block; }
+.sat-risk .images { margin: var(--s1) 0 var(--s2); padding-left: var(--s3); }
+.rewetting-high .strong { color: var(--red); }
+.placement ol { margin: var(--s1) 0; padding-left: var(--s4); }

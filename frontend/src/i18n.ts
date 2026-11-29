@@ -11,7 +11,7 @@ const en = {
   title: 'Peat Fire Watch',
   app: {
     name: 'Peat Fire Watch',
-    tagline: 'Early warning for smouldering peat, from ground sensors and satellites',
+    tagline: 'Where peat may catch fire: risk from Copernicus satellites, checked by ground sensors',
   },
   nav: { map: 'Map', alerts: 'Alerts', alertsOpen: (n: number) => `Alerts (${n} open)` },
   loading: 'Loading…',
@@ -33,22 +33,23 @@ const en = {
     close: 'Close',
     legendToggle: 'What the symbols mean',
     legendHotspot: 'Satellite saw heat here',
-    disclaimer: 'This shows risk, not a confirmed fire.',
+    disclaimer: 'This shows where fire is likely, not a confirmed fire. Sources: Copernicus Sentinel-1, -2, -3, -5P and ERA5; bog outlines from OpenStreetMap.',
   },
   zones: {
     none: 'No zones to show.',
     headline: (c: Record<ZoneStatus, number>) =>
       c.suspect > 0
-        ? `${plural(c.suspect, 'zone needs', 'zones need')} a field check now`
+        ? `${plural(c.suspect, 'zone is', 'zones are')} at high fire risk: check on site`
         : c.watch > 0
-          ? `No fire signs. ${plural(c.watch, 'zone is', 'zones are')} drying out`
+          ? `No high fire risk. ${plural(c.watch, 'zone is', 'zones are')} drying out`
           : c.offline > 0
-            ? `No fire signs. ${plural(c.offline, 'zone has', 'zones have')} no data`
-            : 'All zones are normal',
+            ? `No fire risk seen. ${plural(c.offline, 'zone has', 'zones have')} no data`
+            : 'Fire risk is low in all zones',
     whatToDo: 'What to do',
     todo: {
-      suspect: (device: string, coords: string) => `Send a crew to ${device} to check for smouldering. Coordinates: ${coords}.`,
-      watch: () => 'Keep watching. Check the zone if it gets drier or hotter.',
+      suspect: (place: string, coords: string) =>
+        `Send a crew to check the peat for smouldering${place ? ` at ${place}` : ''}. Coordinates: ${coords}.`,
+      watch: () => 'Keep watching. Check on site if it gets drier or warmer.',
       offline: () => 'Check that the sensors have power and Wi-Fi.',
     } as Partial<Record<ZoneStatus, (device: string, coords: string) => string>>,
     noSensorsIn: 'No sensors in this zone.',
@@ -56,12 +57,48 @@ const en = {
     detailsFor: (name: string) => `Details for ${name}`,
     showOnMap: 'Show the zone on the map and open its details',
     status: {
-      suspect: 'Possible fire: check on site',
-      watch: 'Drying out: keep watching',
-      ok: 'Normal',
-      offline: 'No data from sensors',
-      empty: 'No sensors in this zone',
+      suspect: 'High fire risk: check on site',
+      watch: 'Elevated fire risk: peat is drying',
+      ok: 'Low fire risk',
+      offline: 'No data',
+      empty: 'No data',
     } as Record<ZoneStatus, string>,
+    sensors: 'Ground sensors',
+  },
+  risk: {
+    title: 'Fire risk from satellites',
+    zoneTitle: (zone: string) => `Fire risk of ${zone} from satellites`,
+    indicator: {
+      moisture: 'Dry peat (Sentinel-2)',
+      radar: 'Dry peat by radar (Sentinel-1)',
+      gas: 'Carbon monoxide (Sentinel-5P)',
+      methane: 'Methane (Sentinel-5P)',
+      heat: 'Night heat (Sentinel-3)',
+      weather: 'Dry weather (ERA5)',
+    } as Record<'moisture' | 'radar' | 'gas' | 'methane' | 'heat' | 'weather', string>,
+    images: 'Latest images over this bog',
+    imageSat: { 'sentinel-2': 'Sentinel-2 (moisture)', 'sentinel-1': 'Sentinel-1 (radar)', 'sentinel-3-night': 'Sentinel-3 (night heat)', 'sentinel-5p': 'Sentinel-5P (gas)' } as Record<string, string>,
+    imageLine: (latest: string, cloud: number | null | undefined, clear: string | null | undefined) =>
+      `${latest}${cloud != null ? `, ${Math.round(cloud)} % cloud` : ''}${clear && clear !== latest ? `; last clear ${clear}` : ''}`,
+    noImage: 'none in the period',
+    yes: 'yes',
+    no: 'no',
+    source: (source: string, at: string) => `${source}. Analysed ${at}.`,
+    rewetting: 'Rewetting',
+    rewettingPriority: { high: 'High priority: raise the water level', medium: 'Medium priority: plan rewetting', low: 'Low priority: no rewetting needed now' } as Record<'high' | 'medium' | 'low', string>,
+    rewettingAction: 'Block or close drainage ditches to keep water in the peat.',
+    rewettingSigns: (water: string, sat: string, rain: string) => `Water in the peat: ${water}. Satellites: ${sat}. Rain (30 days): ${rain}.`,
+    lowWater: (v: number) => `${Math.round(v)} %, low`,
+    okWater: (v: number) => `${Math.round(v)} %, normal`,
+    noData: 'no data',
+    dry: 'dry surface',
+    notDry: 'not dry',
+    rain: (v: number, dry: boolean) => `${Math.round(v)} mm${dry ? ', dry' : ''}`,
+    placement: 'Where to add a sensor',
+    placementHint: (dryness: boolean) =>
+      dryness ? 'Driest spots inside the bog, far from existing sensors (Sentinel-2 moisture 60 %, distance 40 %).' : 'Spots inside the bog farthest from existing sensors. Dryness needs Copernicus access.',
+    placementSpot: (n: number, coords: string, ndmi: number | null) => `Spot ${n}: ${coords}${ndmi != null ? `, moisture index ${ndmi.toFixed(2)}` : ''}`,
+    exampleNote: 'Demo mode: satellite values are examples until Copernicus access is set up.',
   },
   device: {
     notFound: 'Sensor not found',
@@ -97,16 +134,11 @@ const en = {
       temp: (v: string) => `Dashed line: hot above ${v} °C`,
       humidity: (v: string) => `Dashed line: dry air below ${v} %`,
     },
-    space: 'From space (Copernicus & VIIRS)',
+    space: 'From space',
     hotspot: (distance: string, age: string, source: string) => `${source} saw heat ${distance} m from this sensor, ${age}.`,
     noHotspot: 'No satellite saw heat near this sensor in the last 24 hours.',
     spaceCaveat: 'Satellites can miss fire under the ground or under clouds.',
     cached: 'Satellite data comes from a saved copy and may be out of date.',
-    copernicusTitle: 'Copernicus Sentinel Multi-Satellite Risk Analysis',
-    copernicusMoisture: 'Moisture deficit (Sentinel-2 NDMI + Sentinel-1 VV)',
-    copernicusGas: 'Gas anomaly (Sentinel-5P CO 30-day baseline deviation)',
-    copernicusThermal: 'Thermal surface trend (Sentinel-3 SLSTR delta K)',
-    copernicusAction: 'Recommended action',
     technical: 'Technical details',
     technicalHint: 'Signal codes, thresholds, raw sensor values and GPS details for engineers.',
     signal: 'Signal',
@@ -119,6 +151,14 @@ const en = {
     adc: 'Water sensor, raw ADC value',
     battery: 'Battery, V',
     position: 'Position',
+    gnssQuality: 'Position fix',
+    gnssQualityText: (q: number) => (q === 2 ? 'corrected by EGNOS (SBAS)' : q === 1 ? 'GNSS only, no EGNOS correction' : q === 0 ? 'no fix' : `type ${q}`),
+    satellitesUsed: 'Satellites used',
+    galileo: 'Galileo',
+    galileoText: (enabled: boolean | null | undefined, inView: number | null | undefined) =>
+      enabled ? `enabled${inView != null ? `, ${inView} in view` : ''}` : enabled === false ? 'not supported by this receiver (NEO-6M is GPS-only)' : 'unknown',
+    egnos: 'EGNOS',
+    egnosText: (enabled: boolean | null | undefined) => (enabled ? 'enabled' : enabled === false ? 'not accepted by the receiver' : 'unknown'),
     gps: 'GPS fix',
     configured: 'configured position, no GPS fix',
     received: 'Received',
@@ -131,9 +171,6 @@ const en = {
       I_HEAT: 'The air is hot (temperature above the limit)',
       I_LOW_HUMIDITY: 'The air is dry (humidity below the limit)',
       I_HOTSPOT: 'A satellite saw heat within the distance limit',
-      SATELLITE_NDMI_DEFICIT: 'Sentinel-2 NDMI: peat moisture deficit (< 0.10)',
-      SATELLITE_GAS_ANOMALY: 'Sentinel-5P CO: smouldering gas anomaly (>= +20%)',
-      SATELLITE_THERMAL_TREND: 'Sentinel-3 SLSTR: surface thermal anomaly (>= +2.5 K)',
     } as Record<string, string>,
   },
   alerts: {

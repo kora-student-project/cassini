@@ -7,6 +7,7 @@ import { LineChart } from './LineChart';
 import { StatusTag } from './StatusMarker';
 import { useT } from '../i18n';
 import { CopyButton } from './CopyButton';
+import { SatelliteRisk } from './SatelliteRisk';
 
 const sig = (a: Assessment | null, id: string): Signal | undefined => signalList(a?.signals).find((s) => s.id === id);
 const limit = (s: Signal | undefined) => (typeof s?.threshold === 'number' ? s.threshold : null);
@@ -93,7 +94,6 @@ function Charts({ readings, a }: { readings: Reading[]; a: Assessment | null }) 
 function Space({ s }: { s: Satellite }) {
   const t = useT();
   const near = (s.hotspots ?? [])[0];
-  const cop = s.copernicus;
   return (
     <>
       {s.stale_cache && <p className="strong">{t.device.cached}</p>}
@@ -102,33 +102,8 @@ function Space({ s }: { s: Satellite }) {
           ? t.device.hotspot(formatNum(near.distance_m, 0), formatAge(secondsSince(near.acquired_at) ?? (near.age_hours ?? NaN) * 3600), near.source || 'A satellite')
           : t.device.noHotspot}
       </p>
-      {cop && (
-        <div className="copernicus-box" style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(0,0,0,0.03)', borderRadius: '6px', border: '1px solid rgba(0,0,0,0.1)' }}>
-          <h3 className="medium" style={{ margin: '0 0 0.5rem 0' }}>{t.device.copernicusTitle}</h3>
-          <p className="small" style={{ margin: '0 0 0.5rem 0' }}><strong>{t.device.source}:</strong> {cop.data_source}</p>
-          <ul style={{ margin: '0.5rem 0', paddingLeft: '1.2rem' }}>
-            <li>
-              <strong>{t.device.copernicusMoisture}:</strong>{' '}
-              {cop.satellite_metrics?.moisture?.mean_ndmi != null ? `NDMI = ${cop.satellite_metrics.moisture.mean_ndmi.toFixed(3)} (threshold < 0.10)` : 'No cloud-free scene'}
-              {cop.satellite_metrics?.moisture?.mean_vv_db != null ? ` | Radar VV = ${cop.satellite_metrics.moisture.mean_vv_db.toFixed(1)} dB` : ''}
-            </li>
-            <li>
-              <strong>{t.device.copernicusGas}:</strong>{' '}
-              {cop.satellite_metrics?.gas?.co_anomaly_pct != null ? `${cop.satellite_metrics.gas.co_anomaly_pct > 0 ? '+' : ''}${cop.satellite_metrics.gas.co_anomaly_pct.toFixed(1)} %` : 'Baseline stable'}
-            </li>
-            <li>
-              <strong>{t.device.copernicusThermal}:</strong>{' '}
-              {cop.satellite_metrics?.thermal?.delta_temp_k != null ? `${cop.satellite_metrics.thermal.delta_temp_k > 0 ? '+' : ''}${cop.satellite_metrics.thermal.delta_temp_k.toFixed(1)} K` : 'Baseline stable'}
-            </li>
-          </ul>
-          {cop.action_required && (
-            <p className="strong" style={{ marginTop: '0.5rem' }}>
-              {t.device.copernicusAction}: {cop.action_required}
-            </p>
-          )}
-        </div>
-      )}
-      <p className="small" style={{ marginTop: '0.5rem' }}>{t.device.spaceCaveat}</p>
+      {s.zone_risk && <SatelliteRisk s={s.zone_risk} />}
+      <p className="small">{t.device.spaceCaveat}</p>
     </>
   );
 }
@@ -142,6 +117,10 @@ function Technical({ a, l, s }: { a: Assessment | null; l: Latest | null; s: Sat
     rows.push([d.adc, formatNum(l.water_raw, 0)]);
     if (l.battery_v != null) rows.push([d.battery, formatNum(l.battery_v, 2)]);
     rows.push([d.position, l.lat == null || l.lon == null ? '—' : `${l.lat.toFixed(5)}, ${l.lon.toFixed(5)} (${l.gps_fix ? d.gps : d.configured})`]);
+    if (l.gnss_fix_quality != null) rows.push([d.gnssQuality, d.gnssQualityText(l.gnss_fix_quality)]);
+    if (l.satellites_used != null) rows.push([d.satellitesUsed, formatNum(l.satellites_used, 0)]);
+    if (l.sbas_enabled != null) rows.push([d.egnos, d.egnosText(l.sbas_enabled)]);
+    if (l.galileo_enabled != null || l.galileo_in_view != null) rows.push([d.galileo, d.galileoText(l.galileo_enabled, l.galileo_in_view)]);
     rows.push([d.received, formatTime(l.received_at)]);
   }
   if (s?.coverage) {

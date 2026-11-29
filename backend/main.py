@@ -15,10 +15,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import copernicus_service
 import demo
 
 app = FastAPI(title="Peat fire monitoring demo API", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.on_event("startup")
+def start_satellite() -> None:
+    demo.start_satellite()
 
 
 def device_or_404(device_id: str) -> demo.Device:
@@ -142,20 +148,22 @@ def device_satellite(device_id: str) -> dict:
 
 
 @app.get("/api/v1/satellite/peat-risk")
-def satellite_peat_risk(refresh: bool = False) -> dict:
-    """Return real Copernicus multi-satellite peatland fire risk assessment for all zones."""
-    return {"ok": True, "zones": demo.satellite_all_zones(force_refresh=refresh)}
+def satellite_peat_risk() -> dict:
+    """Peat fire risk of every zone from Copernicus satellites (moisture, carbon monoxide, night heat)."""
+    return {"source": demo._sat["source"], "zones": [{"zone_id": z["zone_id"], "name": z["name"], **(demo.satellite_zone(z["zone_id"]) or {})} for z in demo.ZONES]}
 
 
 @app.post("/api/v1/satellite/analyze-polygon")
 def analyze_custom_polygon(body: dict) -> dict:
-    """Analyze a custom peatland polygon.
-    Body format: { "geometry": { "type": "Polygon", "coordinates": [[[lon, lat], ...]] }, "name": "Bog 1" }
+    """Analyse any peatland polygon with Copernicus (slow, needs credentials).
+    Body: { "geometry": { "type": "Polygon", "coordinates": [[[lon, lat], ...]] }, "name": "Bog 1" }
     """
-    import copernicus_service
+    if not copernicus_service.has_credentials():
+        raise HTTPException(status_code=503, detail="Copernicus credentials are not set (CDSE_CLIENT_ID, CDSE_CLIENT_SECRET)")
     geom = body.get("geometry") or body
-    name = body.get("name", "Custom Peatland")
-    return copernicus_service.assess_zone_fire_risk("custom-polygon", name, geom, force_refresh=True)
+    if geom.get("type") != "Polygon" or not isinstance(geom.get("coordinates"), list):
+        raise HTTPException(status_code=422, detail="geometry must be a GeoJSON Polygon")
+    return copernicus_service.assess_zone_fire_risk("custom-polygon", str(body.get("name", "Custom peatland")), geom, force_refresh=True)
 
 
 @app.get("/api/v1/alerts")
@@ -178,6 +186,11 @@ class ReadingIn(BaseModel):
     lon: Optional[float] = Field(None, ge=-180, le=180)
     gps_fix: bool = False
     battery_v: Optional[float] = Field(None, ge=0, le=10)
+    gnss_fix_quality: Optional[int] = Field(None, ge=0, le=8, description="NMEA GGA fix quality: 1 = GNSS, 2 = differential (SBAS/EGNOS)")
+    satellites_used: Optional[int] = Field(None, ge=0, le=64)
+    galileo_in_view: Optional[int] = Field(None, ge=0, le=64, description="Galileo satellites in view (GAGSV), needs a multi-GNSS receiver")
+    galileo_enabled: Optional[bool] = Field(None, description="The receiver accepted the Galileo configuration (UBX ACK)")
+    sbas_enabled: Optional[bool] = Field(None, description="The receiver accepted the SBAS/EGNOS configuration (UBX ACK)")
 
 
 @app.post("/api/v1/readings", status_code=201)
