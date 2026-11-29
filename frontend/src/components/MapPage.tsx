@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import L from 'leaflet';
 import {
   apiOrigin,
@@ -17,6 +17,7 @@ import { usePoll } from '../usePoll';
 import { useT, type Strings } from '../i18n';
 import { Fetched } from './Fetched';
 import { SatelliteRisk } from './SatelliteRisk';
+import { LayerKey, LayerSwitcher, peatOverlay, tileLayer, type BaseLayer } from './MapLayers';
 import { RED, STATUS_ORDER, StatusTag, YELLOW, markerSize, markerSvg, statusLabel } from './StatusMarker';
 
 type ZoneStatus = ZoneProps['status'];
@@ -36,7 +37,7 @@ function zoneStyle(status: ZoneStatus, selected: boolean): L.PathOptions {
     watch: { color: '#b88a00', fillColor: YELLOW, weight: 2.5, fillOpacity: 0.45 },
     ok: { color: '#000', fillColor: '#000', weight: 1.5, fillOpacity: 0.05 },
     offline: { color: '#000', fillColor: '#000', weight: 1.5, fillOpacity: 0.05, dashArray: '6 6' },
-    empty: { color: '#666', weight: 1.5, fillOpacity: 0, dashArray: '2 6' },
+    empty: { color: '#000', weight: 2, fillOpacity: 0, dashArray: '4 4' },
   };
   const s = base[status];
   return { ...s, weight: (s.weight ?? 1.5) + (selected ? 2 : 0) };
@@ -58,11 +59,15 @@ interface MapProps {
   /** Bumped on each list click so the map moves to that zone, even if it is already selected. */
   focus: { id: string; n: number } | null;
   onSelect: (zoneId: string) => void;
+  /** Satellite layer under the zones, and whether the peatland map is shown. */
+  base: BaseLayer;
+  peat: boolean;
+  onZoom: (zoom: number) => void;
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: MapProps) {
+function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect, base, peat, onZoom }: MapProps) {
   const t = useT();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
@@ -71,6 +76,8 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
   const bounds = useRef<L.LatLngBounds | null>(null);
   const userMoved = useRef(false);
   const drawn = useRef('');
+  const satLayer = useRef<L.TileLayer | null>(null);
+  const peatLayer = useRef<L.ImageOverlay | null>(null);
 
   useEffect(() => {
     const still = reducedMotion();
@@ -99,6 +106,11 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(m);
     m.setView([49, 31.5], 6);
+    // Peatland map: above the street and satellite tiles, below the zones; it never takes clicks.
+    const pane = m.createPane('peat');
+    pane.style.zIndex = '350';
+    pane.style.pointerEvents = 'none';
+    m.on('zoomend', () => onZoom(m.getZoom()));
     map.current = m;
     layer.current = L.layerGroup().addTo(m);
     // Keep the map sized to its container; re-fit to the content until the user pans or zooms.
@@ -145,7 +157,8 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
       const p = z.properties;
       const selected = p.zone_id === selectedId;
       const latlngs = ringLatLngs(z);
-      all.push(...latlngs);
+      // Open on the zones that have ground sensors; zones in other countries are one click away.
+      if ((p.device_ids ?? []).length > 0) all.push(...latlngs);
       (p.device_ids ?? []).forEach((id) => zoneOfDevice.set(id, p.zone_id));
       const poly = L.polygon(latlngs, zoneStyle(p.status, selected)).on('click', () => onSelect(p.zone_id)).addTo(g);
       L.marker(poly.getBounds().getCenter(), {
@@ -194,8 +207,37 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
       fitted.current = true;
       bounds.current = L.latLngBounds(all);
       m.fitBounds(bounds.current, { padding: [32, 32], maxZoom: 14, animate: false });
+      onZoom(m.getZoom());
     }
   }, [devices, hotspots, zones, selectedId, onSelect, t]);
+
+  // Satellite layer: swap the tile layer when the choice changes.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    satLayer.current?.remove();
+    satLayer.current = base === 'map' ? null : tileLayer(base).addTo(m);
+  }, [base]);
+
+  // Peatland map on or off (loaded once, on first use).
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    let cancelled = false;
+    if (peat) {
+      if (peatLayer.current) peatLayer.current.addTo(m);
+      else
+        peatOverlay()
+          .then((o) => {
+            peatLayer.current = o;
+            if (!cancelled && map.current) o.addTo(map.current);
+          })
+          .catch(() => undefined);
+    } else peatLayer.current?.remove();
+    return () => {
+      cancelled = true;
+    };
+  }, [peat]);
 
   // Fit the map to the zone picked in the list.
   useEffect(() => {
@@ -215,7 +257,7 @@ function LeafletMap({ devices, hotspots, zones, selectedId, focus, onSelect }: M
 }
 
 /** Map key. Open on wide screens; a one-line toggle on phones, where the map is small. */
-function Legend() {
+function Legend({ children }: { children?: ReactNode }) {
   const t = useT();
   const [open] = useState(() => window.matchMedia('(min-width: 801px)').matches);
   const items: [Status | 'hotspot', string][] = [
@@ -236,6 +278,7 @@ function Legend() {
           </li>
         ))}
       </ul>
+      {children}
     </details>
   );
 }
@@ -269,7 +312,10 @@ function ZoneItem({ z, ring, devices, selected, onSelect, onClose, rowRef }: Zon
       <button ref={rowRef} className="zone-row" aria-expanded={selected} title={t.zones.showOnMap} onClick={onSelect}>
         <span className="status-marker" dangerouslySetInnerHTML={{ __html: markerSvg(zoneMarker(z.status)) }} />
         <span className="zone-main">
-          <span className="zone-name">{z.name}</span>
+          <span className="zone-name">
+            {z.name}
+            {z.country && <span className="zone-country">{z.country}</span>}
+          </span>
           <span className="zone-status">{t.zones.status[z.status]}</span>
           {reason && <span className="zone-reason">{reason}</span>}
         </span>
@@ -344,6 +390,13 @@ export function MapPage() {
   const zq = usePoll(api.zones, 30_000, 'zones');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapProps['focus']>(null);
+  const [base, setBase] = useState<BaseLayer>('map');
+  const [peat, setPeat] = useState(false);
+  const [zoom, setZoom] = useState(10);
+  const [copernicus, setCopernicus] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    api.health().then((h) => setCopernicus(h.copernicus !== false)).catch(() => undefined);
+  }, []);
   const rows = useRef(new Map<string, HTMLButtonElement>());
 
   // Derived only when new data arrives, so the map is not redrawn on unrelated re-renders.
@@ -378,8 +431,21 @@ export function MapPage() {
   return (
     <div className="map-layout">
       <div className="map-wrap">
-        <LeafletMap devices={deviceFeatures} hotspots={hotspots} zones={zones} selectedId={selectedId} focus={focus} onSelect={fromMap} />
-        <Legend />
+        <LeafletMap
+          devices={deviceFeatures}
+          hotspots={hotspots}
+          zones={zones}
+          selectedId={selectedId}
+          focus={focus}
+          onSelect={fromMap}
+          base={base}
+          peat={peat}
+          onZoom={setZoom}
+        />
+        <LayerSwitcher base={base} peat={peat} zoom={zoom} copernicus={copernicus} onBase={setBase} onPeat={setPeat} />
+        <Legend>
+          <LayerKey base={base} peat={peat} />
+        </Legend>
       </div>
       <div className="side">
         <Fetched q={zq} hint={t.checkServer(apiOrigin())}>

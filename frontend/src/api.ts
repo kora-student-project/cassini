@@ -42,6 +42,8 @@ export interface FeatureCollection {
 export interface ZoneProps {
   zone_id: string;
   name: string;
+  /** Country of the peatland, e.g. Ukraine or Poland. */
+  country?: string | null;
   status: Status | 'empty';
   confidence?: number | string | null;
   reasons?: string[];
@@ -174,6 +176,7 @@ export interface Satellite {
     limitations?: string | string[] | null;
   } | null;
   freshness?: string | null;
+  firms_enabled?: boolean;
   stale_cache?: boolean;
   zone_risk?: ZoneSatellite | null;
 }
@@ -225,6 +228,7 @@ export const api = {
     ),
   satellite: (d: string) => get<Satellite>(`/devices/${id(d)}/satellite`),
   zones: () => get<ZoneCollection>('/zones'),
+  health: () => get<{ ok: boolean; copernicus?: boolean; firms?: boolean }>('/health'),
   alerts: () => get<Alert[] | { alerts: Alert[] }>('/alerts?state=all').then((r) => (Array.isArray(r) ? r : r.alerts ?? [])),
 };
 

@@ -18,3 +18,5 @@ firmware/.vscode/
 # Satellite analysis written by the backend
 backend/satellite_report.json
 backend/satellite_peatland_risk.geojson
+# Map tiles rendered from Sentinel Hub
+backend/.tile-cache/

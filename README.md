@@ -2,7 +2,7 @@
 
 The dashboard shows which peatland zones are at risk of catching fire. The risk comes from Copernicus satellites: dry peat (Sentinel-2), carbon monoxide (Sentinel-5P) and night heat (Sentinel-3). Low-cost ground nodes in the zones measure the water in the peat and the air above it. They confirm the risk on site, and they raise an alarm between satellite passes.
 
-This repository is a hackathon demo: simple, no authentication, template data plus one real sensor node.
+This repository is a hackathon demo: simple, no authentication. The satellite data is real (Copernicus, with keys; NASA FIRMS, with a key). The sensors are one real node and six simulated ones, marked as simulated on the map.
 
 ```
 frontend/   web dashboard (React + Vite)          -> see frontend/README.md
@@ -48,23 +48,40 @@ cd backend && .venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000
 
 On Windows use `backend\.venv\Scripts\pip` and `backend\.venv\Scripts\uvicorn` instead.
 
+## Map layers
+
+The switcher in the top right of the map changes what is drawn under the zones and sensors (zones, sensors and hotspots always stay on top):
+
+| Layer | Source | What it shows |
+|---|---|---|
+| Street map | OpenStreetMap | the default |
+| Surface moisture | Copernicus Sentinel-2 L2A, moisture index NDMI = (B08 − B11) / (B08 + B11), near infrared against short-wave infrared (SWIR) | per pixel, the newest image of the last 45 days that is not cloud, shadow or snow; red/brown = dry, green/blue = wet. From zoom 10 |
+| Relief | Copernicus DEM GLO-90 (90 m) | height above sea level, with most colour steps between 90 and 250 m, where the lowland peat lies. From zoom 6 |
+| Peatlands (on/off, over any of the above) | Global Peatland Map 2.0, Greifswald Mire Centre (2022) | peat dominated (dark brown) and peat in soil mosaic (light brown), about 1 km grid, cut to Poland–Ukraine |
+
+- Moisture and relief tiles are rendered by Copernicus Sentinel Hub (`backend/layers.py`, endpoint `GET /api/v1/tiles/{moisture|relief}/{z}/{x}/{y}.png`) and need the CDSE credentials. They are cached in `backend/.tile-cache/` (git-ignored): moisture for a day, relief for a year. Without credentials the two options are greyed out.
+- Copernicus DEM GLO-30 (30 m) returns 403 for this CDSE account, so GLO-90 is used.
+- The peatland layer is a static image built once by `backend/tools/build_peat_layer.py` from `GPM2022_GMC.zip` (Greifswald University Nextcloud, linked from greifswaldmoor.de). **Licence CC BY-NC-SA 4.0: non-commercial use only, credit the Greifswald Mire Centre, share derived data under the same licence.** The image in `frontend/public/layers/` is such derived data.
+
 ## What the demo shows
 
-Four real bogs in the Trubizh river basin around Baryshivka (Kyiv oblast), with outlines from OpenStreetMap (`natural=wetland`), each named after the nearest village: Paryshkiv bog (110 ha), Lukashi bog (24 ha), Rudnytske bog (12 ha) and Dymivka bog (12 ha). The sensors in them are 6 simulated nodes and 1 real node.
+Four peatlands around Baryshivka (Kyiv oblast) as mapped in the Global Peatland Map 2.0, outlined along its 1 km cells and named after the nearest village: Borshchiv peatland (1959 ha), Pylypche peatland (1250 ha, Trubizh valley), Korzhi peatland (1096 ha) and Sezenkiv peatland (625 ha). The sensors in them are 6 simulated nodes and 1 real node. The outlines are as coarse as the map's cells: they show where peat is, not the exact edge of each bog.
+
+Four peatlands in another country: the Biebrza valley in Poland (Biebrza National Park), also from OpenStreetMap and all on peat in the Global Peatland Map: Bagno Ławki (2871 ha), Czerwone Bagno (1170 ha), Biebrza bog 1 (344 ha) and Biebrza bog 2 (328 ha). They have no ground sensors, so their status comes from satellites only, and each shows where its first sensor should go. The map opens on the Ukrainian zones; the Polish ones are one click away in the list.
 
 | Node | Zone | Behaviour |
 |---|---|---|
-| Node 01 (`node-01`) | Paryshkiv bog | **The real ESP8266.** "No data" until it sends its first reading |
-| Node 02, 04, 06 | Paryshkiv bog, Lukashi bog, Dymivka bog | normal readings |
-| Node 03 | Paryshkiv bog | **smouldering scenario**, see below |
-| Node 05 | Rudnytske bog | peat is drying: water level below the threshold ("Elevated attention") |
-| Node 07 | Lukashi bog | stopped sending 25 min ago ("No data from device") |
+| Node 01 (`node-01`) | Borshchiv peatland | **The real ESP8266.** "No data" until it sends its first reading |
+| Node 02, 04, 06 | Borshchiv, Pylypche, Sezenkiv peatland | normal readings |
+| Node 03 | Borshchiv peatland | **smouldering scenario**, see below |
+| Node 05 | Korzhi peatland | peat is drying: water level below the threshold ("Elevated attention") |
+| Node 07 | Pylypche peatland | stopped sending 25 min ago ("No data from device") |
 
 **Smouldering scenario (Node 03)** starts when the backend starts and repeats every 8 minutes:
 
 1. 0–1 min: no signs;
 2. 1–3 min: the water level falls below the dryness threshold → *Elevated attention*;
-3. 3–7 min: air temperature rises, humidity drops, and from minute 4 a VIIRS hotspot appears ~600 m away → *Possible peat burning (needs checking)*;
+3. 3–7 min: air temperature rises and humidity drops → *High fire risk (needs checking)*;
 4. 7–8 min: back to normal.
 
 Restart it right before a pitch so the timing is predictable:
@@ -73,7 +90,7 @@ Restart it right before a pitch so the timing is predictable:
 curl -X POST http://localhost:8000/api/v1/demo/restart
 ```
 
-**Suggested 3-minute pitch flow:** open the map (zones, statuses) → click *Paryshkiv bog* → *Details* on Node 03 → charts show the water level dropping → wait for the zone to turn *Possible peat burning* and show the hotspot × on the map → *Alerts* page → plug in the real node and show *Paryshkiv bog* receiving live readings.
+**Suggested 3-minute pitch flow:** open the map (zones, statuses) → click *Borshchiv peatland* → *Details* on Node 03 → charts show the water level dropping → wait for Node 03 to reach *High fire risk* from its readings (about 3 min into the scenario) and show the zone on the map → *Alerts* page → plug in the real node and show *Borshchiv peatland* receiving live readings.
 
 ## Fire risk from satellites (Copernicus)
 
@@ -134,7 +151,7 @@ High and medium say "Block or close drainage ditches to keep water in the peat."
 
 ## Real satellite data (NASA FIRMS)
 
-Without a key the demo uses template hotspots. With a key, satellite hotspots come from NASA FIRMS (VIIRS active fires) for the area around the zones.
+Heat detections come from NASA FIRMS (VIIRS active fires on the NOAA-20 and NOAA-21 satellites; set `FIRMS_SOURCE` to change), real data, only when `FIRMS_MAP_KEY` is set. Suomi NPP (`VIIRS_SNPP_NRT`) returned no data in November 2026, so it is not used by default. Without a key there are no detections: the sensor pages say "Heat detections are off" and no made-up hotspots are shown.
 
 1. Get a free MAP_KEY on the FIRMS website (the MAP_KEY section). Keep it private: do not commit it.
 2. Start the backend with the key in the environment:
@@ -145,7 +162,7 @@ Without a key the demo uses template hotspots. With a key, satellite hotspots co
 
 What changes with a key:
 
-- hotspots are the real VIIRS detections from the last 72 hours; the scenario's template hotspot for Node 03 is no longer added, so Node 03 reaches "watch" but not "suspect" unless real heat appears;
+- hotspots are the real VIIRS detections from the last 72 hours, in the bog area;
 - results are cached for 15 minutes (`FIRMS_CACHE_S`); if FIRMS is unreachable, the last good data is kept and a warning is logged;
 - a key that FIRMS rejects shows as "no hotspots", not as an error page.
 
@@ -208,7 +225,7 @@ curl -X POST http://localhost:8000/api/v1/readings -H 'Content-Type: application
   -d '{"device_id":"node-01","air_temp_c":22.8,"air_humidity_pct":51,"water_raw":420}'
 ```
 
-By default the real node stays at its demo position in *Paryshkiv bog* even when it has a GPS fix (its coordinates are still shown on its page). Start the backend with `USE_GPS_POSITION=1` to place it at its GPS position instead.
+By default the real node stays at its demo position in *Borshchiv peatland* even when it has a GPS fix (its coordinates are still shown on its page). Start the backend with `USE_GPS_POSITION=1` to place it at its GPS position instead.
 
 ## Hardware
 
@@ -263,7 +280,7 @@ From a terminal: `pio run -t upload` and `pio device monitor` inside `firmware/`
 - Weather: Copernicus ERA5 (rain) and ERA5-Land (top-soil moisture, air temperature), requested from Open-Meteo with `models=era5` and `models=era5_land`. Open-Meteo is free for non-commercial use.
 
 - Zone fire risk comes from Copernicus Sentinel-1, -2, -3 and -5P (Copernicus Data Space Ecosystem) when credentials are set, and from example values without them.
-- Satellite hotspots come from NASA FIRMS (VIIRS active fires) when `FIRMS_MAP_KEY` is set, and from template data without it.
+- Heat detections come from NASA FIRMS (VIIRS active fires) when `FIRMS_MAP_KEY` is set. Without it there are none; nothing is made up.
 - The European EFFIS system (Copernicus/JRC) uses the same NASA detections and filters out agricultural fires. This demo does not use the EFFIS API: its access needs a separate request, and its terms are not clear.
 - Maps and bog outlines: © OpenStreetMap contributors (ODbL).
 - Satellite heat (Sentinel-3, about 1 km pixels) and carbon monoxide (Sentinel-5P, about 5.5 × 3.5 km pixels) are coarser than the smaller bogs. For those bogs they describe the surrounding area. The moisture index (Sentinel-2, 20 m) does resolve each bog.

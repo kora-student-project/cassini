@@ -8,6 +8,7 @@ from datetime import timedelta
 from unittest import mock
 
 import advice
+import layers
 import catalogue
 import copernicus_service
 import demo
@@ -16,13 +17,13 @@ import weather
 
 def reading(**values):
     base = {"air_temp_c": 20.0, "air_humidity_pct": 60.0, "water_level_pct": 60.0, "water_raw": 400, "gps_fix": False, "battery_v": None}
-    return {**base, "received_at": demo.now_utc(), "lat": 50.3923, "lon": 31.4228, **values}
+    return {**base, "received_at": demo.now_utc(), "lat": 50.2848, "lon": 31.38003, **values}
 
 
 class StatusRules(unittest.TestCase):
     def setUp(self):
         self.saved = dict(demo.DEVICES)
-        self.d = demo.Device("t-1", "Test", 50.3923, 31.4228, is_simulated=False)  # inside Paryshkiv bog
+        self.d = demo.Device("t-1", "Test", 50.2848, 31.38003, is_simulated=False)  # inside Borshchiv peatland
         demo.DEVICES["t-1"] = self.d
 
     def tearDown(self):
@@ -46,14 +47,14 @@ class StatusRules(unittest.TestCase):
         self.assertEqual(demo.assess(self.d)["status"], "offline")
 
     def test_zone_ignores_silent_device_while_others_report(self):
-        north = next(z for z in demo.zones_geojson({d.device_id: demo.assess(d) for d in demo.DEVICES.values()})["features"] if z["properties"]["zone_id"] == "zone-paryshkiv")
+        north = next(z for z in demo.zones_geojson({d.device_id: demo.assess(d) for d in demo.DEVICES.values()})["features"] if z["properties"]["zone_id"] == "zone-borshchiv")
         # node-01 has no readings (offline), sim-02 and the test device have none/ok: zone must not be "offline"
         self.assertNotEqual(north["properties"]["status"], "offline")
 
     def test_half_gps_fix_does_not_break_the_map(self):
         demo.USE_GPS_POSITION = True
         demo.ingest({"device_id": "t-1", "gps_fix": True, "lat": 50.4, "lon": None})
-        self.assertEqual((self.d.lat, self.d.lon), (50.3923, 31.4228))
+        self.assertEqual((self.d.lat, self.d.lon), (50.2848, 31.38003))
         demo.zones_geojson({d.device_id: demo.assess(d) for d in demo.DEVICES.values()})
 
     def test_device_cap(self):
@@ -93,9 +94,10 @@ class Firms(unittest.TestCase):
         self.assertIsNone(rows[1]["frp_mw"])
         self.assertEqual(rows[1]["acquired_at"].isoformat(), "2026-11-28T08:30:00+00:00")
 
-    def test_without_key_template_hotspots_are_used(self):
+    def test_without_key_there_are_no_hotspots(self):
         self.assertEqual(demo.fetch_firms(), [])
-        self.assertTrue(demo.hotspots())  # the template scenario still has its hotspot
+        self.assertEqual(demo.hotspots(), [])  # no made-up hotspots without a key
+        self.assertFalse(demo.firms_enabled())
 
     def test_with_key_uses_firms_rows(self):
         demo.FIRMS_MAP_KEY = "test-key"
@@ -116,7 +118,7 @@ class Firms(unittest.TestCase):
         with mock.patch.object(demo.urllib.request, "urlopen", return_value=io.BytesIO(SAMPLE_FIRMS.encode()).__enter__()) as opener:
             demo.fetch_firms()
             demo.fetch_firms()
-        self.assertEqual(opener.call_count, 1)
+        self.assertEqual(opener.call_count, len(demo.FIRMS_SOURCES))  # one request per satellite, then cached
 
 
 class SatelliteRisk(unittest.TestCase):
@@ -147,31 +149,47 @@ class SatelliteRisk(unittest.TestCase):
         with mock.patch.object(copernicus_service, "has_credentials", return_value=False):
             demo.start_satellite(background=False)
         self.assertEqual(demo._sat["source"], "example")
-        self.assertEqual(demo.satellite_zone("zone-rudnytske")["status"], "suspect")
-        self.assertIn("Example", demo.satellite_zone("zone-rudnytske")["source_text"])
+        self.assertEqual(demo.satellite_zone("zone-korzhi")["status"], "suspect")
+        self.assertIn("Example", demo.satellite_zone("zone-korzhi")["source_text"])
 
     def test_saved_report_is_used(self):
-        row = demo._example_satellite()["zone-paryshkiv"]
+        row = demo._example_satellite()["zone-borshchiv"]
         demo.SAT_REPORT_PATH.write_text(json.dumps([{**row, "status": "watch"}]))
         with mock.patch.object(copernicus_service, "has_credentials", return_value=False):
             demo.start_satellite(background=False)
         self.assertEqual(demo._sat["source"], "saved")
-        self.assertEqual(demo.satellite_zone("zone-paryshkiv")["status"], "watch")
-        self.assertIsNone(demo.satellite_zone("zone-rudnytske"))
+        self.assertEqual(demo.satellite_zone("zone-borshchiv")["status"], "watch")
+        self.assertIsNone(demo.satellite_zone("zone-korzhi"))
 
     def test_zone_takes_the_worse_of_satellite_and_sensors(self):
         demo._sat.update(source="example", zones=demo._example_satellite())
         zones = {f["properties"]["zone_id"]: f["properties"] for f in demo.zones_geojson({d.device_id: demo.assess(d) for d in demo.DEVICES.values()})["features"]}
-        self.assertEqual(zones["zone-rudnytske"]["status"], "suspect")  # satellite: dry peat + carbon monoxide
-        self.assertEqual(zones["zone-lukashi"]["satellite_status"], "ok")
-        self.assertIn(zones["zone-lukashi"]["status"], ("ok", "watch", "suspect"))  # a silent sensor never hides the satellite risk
+        self.assertEqual(zones["zone-korzhi"]["status"], "suspect")  # satellite: dry peat + carbon monoxide
+        self.assertEqual(zones["zone-pylypche"]["satellite_status"], "ok")
+        self.assertIn(zones["zone-pylypche"]["status"], ("ok", "watch", "suspect"))  # a silent sensor never hides the satellite risk
 
     def test_failed_refresh_keeps_previous_data(self):
-        demo._sat.update(source="saved", zones={"zone-paryshkiv": demo._example_satellite()["zone-paryshkiv"]})
+        demo._sat.update(source="saved", zones={"zone-borshchiv": demo._example_satellite()["zone-borshchiv"]})
         with mock.patch.object(copernicus_service, "assess_zone_fire_risk", side_effect=OSError("offline")):
             demo.refresh_satellite()
         self.assertEqual(demo._sat["source"], "saved")
         self.assertFalse(demo.SAT_REPORT_PATH.exists())
+
+    def test_refresh_does_missing_zones_first_and_shows_each_result(self):
+        first = demo.ZONES[0]["zone_id"]
+        demo._sat.update(source="saved", zones={first: demo._example_satellite()[first]})
+        order, seen = [], []
+        def fake(zid, name, geom, **kw):
+            order.append(zid)
+            seen.append(len(demo._sat["zones"]))  # zones visible when this one starts
+            return demo._example_satellite().get(zid) or {"zone_id": zid, "status": "ok", "signals": {}}
+        with mock.patch.object(copernicus_service, "assess_zone_fire_risk", side_effect=fake), \
+                mock.patch.object(copernicus_service, "fetch_ndmi_grid", return_value=None):
+            demo.refresh_satellite()
+        self.assertEqual(order[-1], first)  # the zone that already had data goes last
+        self.assertEqual(seen[:3], [1, 2, 3])  # each result is visible before the next zone starts
+        self.assertEqual(demo._sat["source"], "live")
+        self.assertTrue(demo.SAT_REPORT_PATH.exists())
 
 
 class TiffParser(unittest.TestCase):
@@ -217,7 +235,7 @@ class MoreSignals(unittest.TestCase):
         self.assertEqual(catalogue.summarise(items, ("sat:orbit_state", "ascending"))["count"], 0)
 
     def test_placement_prefers_dry_cells_far_from_sensors_inside_the_bog(self):
-        z = next(z for z in demo.ZONES if z["zone_id"] == "zone-paryshkiv")
+        z = next(z for z in demo.ZONES if z["zone_id"] == "zone-borshchiv")
         centres = advice.cell_centres(z["ring"])
         ndmi = [0.30] * len(centres)
         driest = next(i for i, (la, lo) in enumerate(centres) if advice._inside(lo, la, z["ring"]))
@@ -239,6 +257,43 @@ class MoreSignals(unittest.TestCase):
         grid = copernicus_service.parse_tiff_float32(data, keep_nodata=True)
         self.assertEqual(len(grid), 16 * 16)
         self.assertEqual(len([v for v in grid if v is not None]), len(copernicus_service.parse_tiff_float32(data)))
+
+
+class MapLayers(unittest.TestCase):
+    def test_tile_bounds(self):
+        o = layers.ORIGIN
+        self.assertEqual(layers.tile_bbox(0, 0, 0), (-o, -o, o, o))
+        self.assertEqual(layers.tile_bbox(1, 1, 0), (0.0, 0.0, o, o))  # north-east quarter
+
+    def test_below_min_zoom_no_request(self):
+        with mock.patch.object(layers, "render") as render:
+            self.assertIsNone(layers.tile("moisture", layers.LAYERS["moisture"]["min_zoom"] - 1, 0, 0))
+        render.assert_not_called()
+
+    def test_tiles_are_cached(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(layers, "CACHE_DIR", Path(d)), \
+                mock.patch.object(layers, "render", return_value=b"png") as render:
+            self.assertEqual(layers.tile("relief", 12, 2405, 1382), b"png")
+            self.assertEqual(layers.tile("relief", 12, 2405, 1382), b"png")
+        self.assertEqual(render.call_count, 1)
+
+
+class OtherCountry(unittest.TestCase):
+    def test_polish_peatlands_have_no_sensors_and_use_satellite_status(self):
+        polish = [z for z in demo.ZONES if z.get("country") == "Poland"]
+        self.assertEqual(len(polish), 4)
+        saved = dict(demo._sat)
+        try:
+            zid = polish[0]["zone_id"]
+            row = copernicus_service.classify(zid, polish[0]["name"], {"mean_ndmi": 0.05, "is_dry_risk": True},
+                                              {"co_anomaly_pct": 0.0, "has_gas_anomaly": False}, {"delta_temp_k": 0.0, "has_thermal_spike": False}, demo.now_utc())
+            demo._sat.update(source="live", zones={zid: row})
+            fc = demo.zones_geojson({d.device_id: demo.assess(d) for d in demo.DEVICES.values()})
+            p = next(f["properties"] for f in fc["features"] if f["properties"]["zone_id"] == zid)
+            self.assertEqual((p["country"], p["sensor_status"], p["status"], p["device_ids"]), ("Poland", "empty", "watch", []))
+        finally:
+            demo._sat.clear()
+            demo._sat.update(saved)
 
 
 if __name__ == "__main__":

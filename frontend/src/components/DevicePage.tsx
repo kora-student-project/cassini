@@ -98,9 +98,11 @@ function Space({ s }: { s: Satellite }) {
     <>
       {s.stale_cache && <p className="strong">{t.device.cached}</p>}
       <p className="lead">
-        {near
-          ? t.device.hotspot(formatNum(near.distance_m, 0), formatAge(secondsSince(near.acquired_at) ?? (near.age_hours ?? NaN) * 3600), near.source || 'A satellite')
-          : t.device.noHotspot}
+        {s.firms_enabled === false
+          ? t.device.firmsOff
+          : near
+            ? t.device.hotspot(formatNum(near.distance_m, 0), formatAge(secondsSince(near.acquired_at) ?? (near.age_hours ?? NaN) * 3600), near.source || 'A satellite')
+            : t.device.noHotspot}
       </p>
       {s.zone_risk && <SatelliteRisk s={s.zone_risk} />}
       <p className="small">{t.device.spaceCaveat}</p>
