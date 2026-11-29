@@ -141,6 +141,23 @@ def device_satellite(device_id: str) -> dict:
     return demo.satellite_for(device_or_404(device_id))
 
 
+@app.get("/api/v1/satellite/peat-risk")
+def satellite_peat_risk(refresh: bool = False) -> dict:
+    """Return real Copernicus multi-satellite peatland fire risk assessment for all zones."""
+    return {"ok": True, "zones": demo.satellite_all_zones(force_refresh=refresh)}
+
+
+@app.post("/api/v1/satellite/analyze-polygon")
+def analyze_custom_polygon(body: dict) -> dict:
+    """Analyze a custom peatland polygon.
+    Body format: { "geometry": { "type": "Polygon", "coordinates": [[[lon, lat], ...]] }, "name": "Bog 1" }
+    """
+    import copernicus_service
+    geom = body.get("geometry") or body
+    name = body.get("name", "Custom Peatland")
+    return copernicus_service.assess_zone_fire_risk("custom-polygon", name, geom, force_refresh=True)
+
+
 @app.get("/api/v1/alerts")
 def alerts(state: str = Query("all", pattern="^(all|open)$")) -> List[dict]:
     rows = demo.alerts()
@@ -166,7 +183,8 @@ class ReadingIn(BaseModel):
 @app.post("/api/v1/readings", status_code=201)
 def post_reading(body: ReadingIn) -> dict:
     try:
-        d = demo.ingest(body.model_dump())
+        data = body.model_dump() if hasattr(body, "model_dump") else body.dict()
+        d = demo.ingest(data)
     except demo.TooManyDevices:
         raise HTTPException(status_code=409, detail=f"Device limit reached ({demo.MAX_DEVICES}); set MAX_DEVICES to allow more")
     a = demo.assess(d)

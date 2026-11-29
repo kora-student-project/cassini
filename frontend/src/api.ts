@@ -48,6 +48,7 @@ export interface ZoneProps {
   area_ha?: number | null;
   device_ids?: string[];
   assessed_at?: string | null;
+  copernicus?: CopernicusAssessment | null;
 }
 
 export interface ZoneFeature {
@@ -111,6 +112,47 @@ export interface Hotspot {
   limitations?: string | string[] | null;
 }
 
+export interface CopernicusMetrics {
+  moisture?: {
+    mean_ndmi?: number | null;
+    min_ndmi?: number | null;
+    max_ndmi?: number | null;
+    sample_count_s2?: number;
+    mean_vv_db?: number | null;
+    sample_count_s1?: number;
+    deficit_score?: number | null;
+    status?: string | null;
+    is_dry_risk?: boolean;
+  };
+  gas?: {
+    co_current_mol_m2?: number | null;
+    co_baseline_30d_mol_m2?: number | null;
+    co_anomaly_pct?: number | null;
+    has_gas_anomaly?: boolean;
+    anomaly_level?: string | null;
+  };
+  thermal?: {
+    zone_brightness_temp_k?: number | null;
+    background_brightness_temp_k?: number | null;
+    delta_temp_k?: number | null;
+    has_thermal_spike?: boolean;
+    thermal_level?: string | null;
+  };
+}
+
+export interface CopernicusAssessment {
+  zone_id: string;
+  name: string;
+  status: Status;
+  confidence?: number | null;
+  action_required?: string | null;
+  assessed_at?: string | null;
+  reasons?: string[];
+  signals?: Record<string, any>;
+  satellite_metrics?: CopernicusMetrics;
+  data_source?: string;
+}
+
 export interface Satellite {
   hotspots?: Hotspot[];
   coverage?: {
@@ -122,6 +164,7 @@ export interface Satellite {
   } | null;
   freshness?: string | null;
   stale_cache?: boolean;
+  copernicus?: CopernicusAssessment | null;
 }
 
 export interface Alert {

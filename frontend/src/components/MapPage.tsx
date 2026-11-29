@@ -237,6 +237,16 @@ function ZoneItem({ z, devices, selected, onSelect, onClose, rowRef }: ZoneItemP
       </button>
       {selected && (
         <div className="zone-details">
+          {z.copernicus && (
+            <div style={{ margin: '0.5rem 0', padding: '0.5rem', background: 'rgba(0,0,0,0.03)', borderRadius: '4px' }}>
+              <p className="small" style={{ margin: 0 }}><strong>Copernicus Sentinel:</strong></p>
+              <p className="small" style={{ margin: '0.2rem 0 0 0' }}>
+                NDMI: {z.copernicus.satellite_metrics?.moisture?.mean_ndmi != null ? z.copernicus.satellite_metrics.moisture.mean_ndmi.toFixed(3) : '—'} |
+                CO: {z.copernicus.satellite_metrics?.gas?.co_anomaly_pct != null ? `${z.copernicus.satellite_metrics.gas.co_anomaly_pct.toFixed(1)}%` : '—'} |
+                SLSTR: {z.copernicus.satellite_metrics?.thermal?.delta_temp_k != null ? `${z.copernicus.satellite_metrics.thermal.delta_temp_k.toFixed(1)}K` : '—'}
+              </p>
+            </div>
+          )}
           {moreReasons.length > 0 && (
             <ul>
               {moreReasons.map((r, i) => (

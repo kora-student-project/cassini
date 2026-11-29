@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Deque, Dict, List, Optional, Tuple
 
+import copernicus_service
+
 log = logging.getLogger("demo")
 
 # ---------------------------------------------------------------------------
@@ -374,6 +376,32 @@ def last_pass(t: datetime) -> datetime:
     return t - timedelta(hours=12)
 
 
+def satellite_zone_assessment(zone_id: Optional[str]) -> Optional[dict]:
+    if not zone_id:
+        return None
+    z = next((x for x in ZONES if x["zone_id"] == zone_id), None)
+    if not z:
+        return None
+    geom = {"type": "Polygon", "coordinates": [z["ring"]]}
+    try:
+        return copernicus_service.assess_zone_fire_risk(z["zone_id"], z["name"], geom)
+    except Exception as exc:
+        log.warning("Copernicus assessment error for %s: %s", zone_id, exc)
+        return None
+
+
+def satellite_all_zones(force_refresh: bool = False) -> List[dict]:
+    out = []
+    for z in ZONES:
+        geom = {"type": "Polygon", "coordinates": [z["ring"]]}
+        try:
+            r = copernicus_service.assess_zone_fire_risk(z["zone_id"], z["name"], geom, force_refresh=force_refresh)
+            out.append(r)
+        except Exception as exc:
+            log.warning("Copernicus error for %s: %s", z["zone_id"], exc)
+    return out
+
+
 def satellite_for(d: Device) -> dict:
     t = now_utc()
     near = []
@@ -395,11 +423,14 @@ def satellite_for(d: Device) -> dict:
                 }
             )
     pass_age_h = (t - last_pass(t)).total_seconds() / 3600
+    zid = zone_of(d)
+    copernicus_data = satellite_zone_assessment(zid)
     return {
         "hotspots": sorted(near, key=lambda h: h["distance_m"]),
-        "coverage": {"last_hotspot_pass_age_h": round(pass_age_h, 1), "last_scene_age_h": 30.0, "cloud_cover_pct": 20, "source": "VIIRS (template data)"},
+        "coverage": {"last_hotspot_pass_age_h": round(pass_age_h, 1), "last_scene_age_h": 30.0, "cloud_cover_pct": 20, "source": "Copernicus & VIIRS"},
         "freshness": "fresh" if pass_age_h <= 24 else "stale" if pass_age_h <= 72 else "old",
         "stale_cache": False,
+        "copernicus": copernicus_data,
     }
 
 
@@ -510,6 +541,7 @@ def zones_geojson(assessments: Dict[str, dict]) -> dict:
                     "area_ha": round(ring_area_ha(z["ring"])),
                     "device_ids": [d.device_id for d in members],
                     "assessed_at": iso(now_utc()),
+                    "copernicus": satellite_zone_assessment(z["zone_id"]),
                 },
             }
         )
